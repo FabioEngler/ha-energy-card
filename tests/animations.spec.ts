@@ -99,6 +99,20 @@ test('fades before reversing and then stops gracefully at zero',async({page})=>{
   await expect.poll(async()=>Math.max(...(await snapshot(page)).map(p=>p.opacity))).toBe(0);
 });
 
+test('crops missing sources without clipping the remaining nodes',async({page})=>{
+  await configure(page,{animation:false,solar_entity:undefined,battery:undefined});
+  await expect(page.locator('.flow-node')).toHaveCount(2);
+  for(const width of [320,390,900]) {
+    await page.setViewportSize({width,height:1000});
+    await expect.poll(()=>page.locator('.diagram').evaluate(diagram=>{
+      const box=diagram.getBoundingClientRect(),root=diagram.getRootNode() as ShadowRoot;
+      return Array.from(root.querySelectorAll('.home-ring-track,.label,.node')).every(el=>{
+        const r=el.getBoundingClientRect();return r.top>=box.top && r.bottom<=box.bottom && r.left>=box.left && r.right<=box.right;
+      }) && box.height<300;
+    })).toBe(true);
+  }
+});
+
 test('blends particle endpoints into a gently changing junction halo',async({page})=>{
   await page.waitForTimeout(1000);
   const halo=page.locator('.junction-glow');
@@ -194,13 +208,19 @@ test('keeps icons centered and text readable on narrow iPhone cards and after ro
           const bounds=text.getBoundingClientRect();
           return {className:text.getAttribute('class'),size:parseFloat(getComputedStyle(text).fontSize)*Math.hypot(matrix.a,matrix.b),top:bounds.top,bottom:bounds.bottom};
         });
-        return {circle:circle.toJSON(),icon:icon.toJSON(),iconSize,path:path.toJSON(),valueBounds:valueBounds.toJSON(),subBounds:subBounds?.toJSON(),fonts,centerError:Math.abs(icon.x+icon.width/2-circle.x-circle.width/2)};
+        // getBoundingClientRect ignores strokes, so add the ring's half width.
+        const ring=node.querySelector('.home-ring-track');
+        const ringBottom=ring ? ring.getBoundingClientRect().bottom+2*parentMatrix.a : circle.bottom;
+        const labelBounds=node.querySelector('.label')!.getBoundingClientRect();
+        const labelClear=labelBounds.top>=ringBottom-1 || labelBounds.bottom<=circle.top+1;
+        return {labelClear,circle:circle.toJSON(),icon:icon.toJSON(),iconSize,path:path.toJSON(),valueBounds:valueBounds.toJSON(),subBounds:subBounds?.toJSON(),fonts,centerError:Math.abs(icon.x+icon.width/2-circle.x-circle.width/2)};
       });
       return {nodes,diagram:diagram.toJSON(),overflow:document.documentElement.scrollWidth>innerWidth};
     });
     expect(geometry.nodes).toHaveLength(4);
     for(const node of geometry.nodes) {
       expect(node.centerError).toBeLessThan(1);
+      expect(node.labelClear).toBe(true);
       expect(node.circle.width).toBeGreaterThanOrEqual(83.9);
       for(const rect of [node.valueBounds,node.subBounds].filter(Boolean)) {
         expect(rect.left).toBeGreaterThan(node.circle.left+2);

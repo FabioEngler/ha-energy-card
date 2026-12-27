@@ -1,6 +1,6 @@
 import type { ColorKey } from './colors';
 export interface EntityState { state: string; attributes: { unit_of_measurement?: string; [key: string]: unknown } }
-export interface Hass { states: Record<string, EntityState>; [key: string]: unknown }
+export interface Hass { states: Record<string, EntityState>; connected?: boolean; config?: unknown; entities?: Record<string, unknown>; [key: string]: unknown }
 export interface FlowConfig { entity?: string; import_entity?: string; export_entity?: string; invert?: boolean }
 export interface Consumer { entity: string; name?: string; icon?: string; color?: string }
 export interface CardConfig {
@@ -31,6 +31,17 @@ export function flow(hass: Hass, config?: FlowConfig) {
   if (incoming === null || outgoing === null) return null;
   return { incoming: Math.max(0, incoming), outgoing: Math.max(0, outgoing) };
 }
+export const isFlowConfigured = (config?: FlowConfig) => Boolean(config?.entity || config?.import_entity || config?.export_entity);
+/** Every entity whose state can change what the card shows. */
+export function configuredEntities(config: CardConfig): string[] {
+  const { grid, battery } = config;
+  return [
+    config.solar_entity, config.battery_soc_entity,
+    grid?.entity, grid?.import_entity, grid?.export_entity,
+    battery?.entity, battery?.import_entity, battery?.export_entity,
+    ...(config.consumers ?? []).map(c => c.entity),
+  ].filter((entity): entity is string => Boolean(entity));
+}
 export function calculate(hass: Hass, config: CardConfig) {
   const solarValue = watts(hass, config.solar_entity);
   const solar = solarValue === null ? null : Math.max(0, solarValue);
@@ -52,10 +63,10 @@ export function calculate(hass: Hass, config: CardConfig) {
   const supply = (solar ?? 0) + (grid?.incoming ?? 0) + (battery?.incoming ?? 0);
   // Proportional allocation: the same source mix feeds home, charging, and export.
   const sources = home === null ? [] : [
-    { name: 'Solar', color: 'var(--ef-solar)', power: supply ? home * (solar ?? 0) / supply : 0 },
-    { name: 'Grid', color: 'var(--ef-grid)', power: supply ? home * (grid?.incoming ?? 0) / supply : 0 },
-    { name: 'Battery', color: 'var(--ef-battery)', power: supply ? home * (battery?.incoming ?? 0) / supply : 0 }
-  ];
+    { name: 'Solar', configured: Boolean(config.solar_entity), color: 'var(--ef-solar)', power: supply ? home * (solar ?? 0) / supply : 0 },
+    { name: 'Grid', configured: isFlowConfigured(config.grid), color: 'var(--ef-grid)', power: supply ? home * (grid?.incoming ?? 0) / supply : 0 },
+    { name: 'Battery', configured: isFlowConfigured(config.battery), color: 'var(--ef-battery)', power: supply ? home * (battery?.incoming ?? 0) / supply : 0 }
+  ].filter(source => source.configured);
   return { solar, grid, battery, home, consumers, other, mismatch, sources };
 }
 export function formatPower(n: number | null): string {

@@ -61,9 +61,11 @@ Solar opens its production entity. Grid and battery open the combined sensor, or
 
 Battery icons follow state of charge when configured. Charging above 1 W glows green; discharging above 1 W glows red. Idle or unavailable batteries have no glow. Offline consumer badges indicate that no usable reading is available; the row and totals continue to use 0 W until readings recover.
 
+The header shows **Live** only while every configured source delivers a usable reading. **Incomplete** means at least one source sensor is unavailable, **Updating** marks the short balance grace period described below, and **Disconnected** means the browser lost its connection to Home Assistant.
+
 ## Sensor setup
 
-Configure only sources you have; absent sources count as zero. A configured but unavailable, nonnumeric, or unsupported-unit source sensor makes dependent totals unavailable. Consumer readings that are unavailable, unknown, missing, or invalid are treated as 0 W.
+Configure only sources you have; absent sources count as zero and are hidden from the diagram and source mix. A configured but unavailable, nonnumeric, or unsupported-unit source sensor makes dependent totals unavailable. Consumer readings that are unavailable, unknown, missing, or invalid are treated as 0 W.
 
 - **Solar:** positive generation power.
 - **Grid, separate:** positive import and export values.
@@ -119,7 +121,7 @@ The same `entity` and `invert` options apply to `battery`. Use either combined o
 
 ## Manual installation
 
-Run the build below, copy `dist/ha-energy-card.js` into Home Assistant's `/config/www/ha-energy-card.js`, and register `/local/ha-energy-card.js` as a JavaScript module in dashboard Resources. Do not register both manual and HACS copies simultaneously.
+Run the build below, copy `dist/ha-energy-card.js` into Home Assistant's `/config/www/ha-energy-card.js`, and register `/local/ha-energy-card.js` as a JavaScript module in dashboard Resources. Do not register both manual and HACS copies simultaneously: only the first one loaded is used, and the browser console shows a warning.
 
 ## Development
 
@@ -148,7 +150,7 @@ Diagram icon paths are bundled from Material Design Icons by Pictogrammers. See 
 
 ## Colors
 
-Open **Colors** in the visual editor to choose Solar, Grid, Battery, Home, Consumers, Charging, and Discharging colors. Enter `#RGB` or `#RRGGBB`, or use the color picker. Clearing a hex field restores the default. Colors apply consistently to circles, flow particles, source mix, and battery glow. Each consumer also has an optional color override for its bar.
+Open **Colors** in the visual editor to choose Solar, Grid, Battery, Home, Consumers, Charging, and Discharging colors. Enter `#RGB` or `#RRGGBB`, or use the color picker. Clearing a hex field restores the default. Colors apply consistently to circles, flow particles, source mix, and battery glow. Each consumer also has an optional color override for its bar. Incomplete hex codes are not saved.
 
 ```yaml
 colors:
@@ -170,7 +172,7 @@ Quote hex values in YAML so `#` is not interpreted as a comment. Larger circles 
 
 The battery **icon** is red below 20%, amber from 20% to below 80%, and green from 80%. Empty (0%) always shows red. Missing or invalid charge readings keep the icon neutral. The surrounding charging/discharging glow remains independent.
 
-Change **Low battery below (%)** and **High battery from (%)** in the visual editor. Low must be smaller than high. Under **Colors**, **Battery low**, **Battery medium**, and **Battery high** accept custom hex codes. Example:
+Change **Low battery below (%)** and **High battery from (%)** in the visual editor. Low must be smaller than high; the editor flags an invalid combination and keeps the last valid values. Under **Colors**, **Battery low**, **Battery medium**, and **Battery high** accept custom hex codes. Example:
 
 ```yaml
 battery_soc_low: 25

@@ -7,6 +7,13 @@ export function stateOfCharge(hass: Hass, entity?: string): number | null {
   return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
 }
 
+/** The header may only claim "Live" while every configured source delivers readings. */
+export function connectionStatus(connected: boolean, updating: boolean, home: number | null) {
+  if (!connected) return { live: false, label: 'Disconnected' };
+  if (updating) return { live: false, label: 'Updating' };
+  return home === null ? { live: false, label: 'Incomplete' } : { live: true, label: 'Live' };
+}
+
 export function batteryAppearance(soc: number | null, net: number | null) {
   const status = net === null ? 'unavailable' : net < -1 ? 'charging' : net > 1 ? 'discharging' : 'idle';
   const level = soc === null ? null : Math.round(soc / 10) * 10;

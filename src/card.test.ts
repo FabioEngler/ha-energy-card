@@ -6,6 +6,16 @@ import type { CardConfig, Hass } from './power';
 type Card = LitElement & {setConfig(config:CardConfig):void;hass:Hass};
 const hass: Hass = {states:{solar:{state:'2500',attributes:{unit_of_measurement:'W'}},device:{state:'500',attributes:{unit_of_measurement:'W',friendly_name:'Heat pump'}}}};
 afterEach(()=>{document.body.replaceChildren();vi.useRealTimers();});
+/** Stand-in for ha-form, which always reports its complete data with the edit applied. */
+async function generalForm(config:CardConfig) {
+  const editor=document.createElement('energy-flow-card-editor') as Card;
+  const history:CardConfig[]=[];
+  editor.addEventListener('config-changed',(e:Event)=>{history.push((e as CustomEvent).detail.config);editor.setConfig(history.at(-1)!);});
+  editor.setConfig(config);editor.hass=hass;document.body.append(editor);await editor.updateComplete;
+  const el=editor.shadowRoot!.querySelector('ha-form') as unknown as HTMLElement & {data:Record<string,unknown>;error:Record<string,string>};
+  const change=(patch:Record<string,unknown>)=>{el.data={...el.data,...patch};el.dispatchEvent(new CustomEvent('value-changed',{detail:{value:el.data}}));};
+  return {editor,form:{el,change},history,saved:()=>history.at(-1)};
+}
 describe('card and editor integration',()=>{
   it('renders calculated home power and consumer labels',async()=>{
     const card = document.createElement('energy-flow-card') as Card;
@@ -221,6 +231,107 @@ describe('card and editor integration',()=>{
     card.hass={states:{...hass.states,other:{state:'1000',attributes:{unit_of_measurement:'W'}}}};
     await card.updateComplete;
     expect(card.shadowRoot!.querySelectorAll('button.consumer')[1]).toBe(first);
+  });
+  it('re-renders only when a displayed entity, its registry entry, or the connection changes',async()=>{
+    const card=document.createElement('energy-flow-card') as Card;
+    card.setConfig({type:'custom:energy-flow-card',animation:false,solar_entity:'solar',battery:{entity:'battery'},battery_soc_entity:'soc',consumers:[{entity:'device'}]});
+    const w=(n:number)=>({state:String(n),attributes:{unit_of_measurement:'W'}});
+    let current:Hass={connected:true,entities:{},states:{...hass.states,battery:w(100),soc:{state:'50',attributes:{}},light:w(1)}};
+    card.hass=current;document.body.append(card);await card.updateComplete;
+    const render=vi.spyOn(card as unknown as {render():unknown},'render');
+    const send=async(patch:Partial<Hass>)=>{render.mockClear();current={...current,...patch};card.hass=current;await card.updateComplete;return render.mock.calls.length;};
+    expect(await send({states:{...current.states,light:w(2)}})).toBe(0);
+    for(const id of ['solar','battery','soc','device']) expect(await send({states:{...current.states,[id]:w(60)}}),id).toBe(1);
+    expect(await send({entities:{device:{icon:'mdi:pump'}}})).toBe(1);
+    expect(await send({connected:false})).toBe(1);
+    expect(card.shadowRoot!.querySelector('.live')!.textContent).toBe('Disconnected');
+    // Reattaching restarts the animator, so it needs a render without new readings.
+    card.remove();document.body.append(card);
+    expect(await send({states:{...current.states,light:w(3)}})).toBe(1);
+  });
+  it('expires the balance hold while only unrelated entities change',async()=>{
+    vi.useFakeTimers();
+    const card=document.createElement('energy-flow-card') as Card;
+    card.setConfig({type:'custom:energy-flow-card',animation:false,grid:{entity:'grid'}});
+    const w=(n:number)=>({state:String(n),attributes:{unit_of_measurement:'W'}});
+    card.hass={states:{grid:w(100)}};document.body.append(card);await card.updateComplete;
+    const grid=w(-100);
+    for(let i=0;i<4;i++){card.hass={states:{grid,light:w(i)}};await card.updateComplete;await vi.advanceTimersByTimeAsync(1000);await card.updateComplete;}
+    expect(card.shadowRoot!.querySelector('.warning')!.textContent).toContain('Measurements do not balance');
+  });
+  it('claims to be live only while every source reports',async()=>{
+    const card=document.createElement('energy-flow-card') as Card;
+    card.setConfig({type:'custom:energy-flow-card',solar_entity:'solar',grid:{entity:'grid'}});
+    const grid={state:'100',attributes:{unit_of_measurement:'W'}};
+    card.hass={states:{...hass.states,grid}};document.body.append(card);await card.updateComplete;
+    const live=()=>card.shadowRoot!.querySelector('.live')!;
+    expect(live().textContent).toBe('Live');expect(live().classList.contains('not-live')).toBe(false);
+    card.hass={states:{solar:{...hass.states.solar,state:'unavailable'},grid}};await card.updateComplete;
+    expect(live().textContent).toBe('Incomplete');expect(live().classList.contains('not-live')).toBe(true);
+  });
+  it('shows only configured sources in the diagram and the mix',async()=>{
+    const card=document.createElement('energy-flow-card') as Card;
+    const states=Object.fromEntries(['solar','grid','battery'].map(id=>[id,{state:'100',attributes:{unit_of_measurement:'W'}}]));
+    const shown=async(config:Partial<CardConfig>)=>{
+      card.setConfig({type:'custom:energy-flow-card',animation:false,...config});card.hass={states};
+      if(!card.isConnected) document.body.append(card);
+      await card.updateComplete;
+      const root=card.shadowRoot!;
+      const [,top,,height]=root.querySelector('.diagram')!.getAttribute('viewBox')!.split(' ').map(Number);
+      return {nodes:Array.from(root.querySelectorAll('.label')).map(l=>l.textContent),flows:root.querySelectorAll('[data-flow]').length,legend:root.querySelectorAll('.legend > span').length,top,height};
+    };
+    expect(await shown({solar_entity:'solar',grid:{entity:'grid'},battery:{entity:'battery'}})).toEqual({nodes:['Solar','Grid','Home','Battery'],flows:4,legend:3,top:0,height:540});
+    const gridOnly=await shown({grid:{entity:'grid'}});
+    expect(gridOnly).toMatchObject({nodes:['Grid','Home'],flows:2,legend:1});
+    expect(gridOnly.top).toBeGreaterThan(100);expect(gridOnly.height).toBeLessThan(260);
+    expect(await shown({solar_entity:'solar',grid:{entity:''}})).toMatchObject({nodes:['Solar','Home'],flows:2,legend:1});
+  });
+  it('keeps defaults out of the saved configuration',async()=>{
+    const {form,saved}=await generalForm({type:'custom:energy-flow-card',solar_entity:'solar'});
+    form.change({title:'Energie'});
+    expect(saved()).toEqual({type:'custom:energy-flow-card',solar_entity:'solar',title:'Energie'});
+    form.change({battery_soc_low:25});expect(saved()).toMatchObject({battery_soc_low:25});
+    form.change({battery_soc_low:undefined});expect(saved()).not.toHaveProperty('battery_soc_low');
+    const explicit=await generalForm({type:'custom:energy-flow-card',battery_soc_low:20});
+    explicit.form.change({title:'x'});expect(explicit.saved()).toMatchObject({battery_soc_low:20});
+  });
+  it('explains invalid numbers without ever saving a configuration the card rejects',async()=>{
+    const {editor,form,saved,history}=await generalForm({type:'custom:energy-flow-card',battery_soc_low:10});
+    form.change({battery_soc_low:85});await editor.updateComplete;
+    expect(saved()).toMatchObject({battery_soc_low:10});
+    expect(form.el.data).toMatchObject({battery_soc_low:85});
+    expect(form.el.error).toHaveProperty('battery_soc_low');
+    form.change({battery_soc_high:9});form.change({battery_soc_high:95});await editor.updateComplete;
+    expect(saved()).toMatchObject({battery_soc_low:85,battery_soc_high:95});
+    expect(form.el.error).toEqual({});
+    form.change({animation_power_max:0});await editor.updateComplete;
+    expect(saved()).not.toHaveProperty('animation_power_max');
+    expect(form.el.error).toHaveProperty('animation_power_max');
+    const card=document.createElement('energy-flow-card') as Card;
+    for(const config of history) expect(()=>card.setConfig(config)).not.toThrow();
+    // An outside edit, such as YAML, replaces what was typed.
+    editor.setConfig({type:'custom:energy-flow-card',battery_soc_low:30});await editor.updateComplete;
+    expect(form.el.data).toMatchObject({battery_soc_low:30,battery_soc_high:80,animation_power_max:10000});
+  });
+  it('saves consumer colors only once they are complete and can clear them',async()=>{
+    const {editor,saved,history}=await generalForm({type:'custom:energy-flow-card',consumers:[{entity:'a'},{entity:'b',name:'B',color:'#123456'}]});
+    const type=(id:string,value:string)=>{const input=editor.shadowRoot!.querySelector(id) as HTMLInputElement;input.value=value;input.dispatchEvent(new Event('input'));input.dispatchEvent(new Event('change'));};
+    type('#hex-consumer-0','#F');expect(history).toHaveLength(0);
+    type('#hex-consumer-0','#F00');expect(saved()!.consumers![0]).toEqual({entity:'a',color:'#F00'});
+    type('#hex-consumer-1','');expect(saved()!.consumers![1]).toEqual({entity:'b',name:'B'});
+  });
+  it('offers only sensors with a supported power unit as new consumers',async()=>{
+    const {editor}=await generalForm({type:'custom:energy-flow-card'});
+    expect((editor.shadowRoot!.querySelector('ha-entity-picker') as unknown as {includeUnitOfMeasurement:string[]}).includeUnitOfMeasurement).toEqual(['W','kW']);
+  });
+  it('tolerates the resource being loaded twice',async()=>{
+    const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+    const cards=()=>(window as unknown as {customCards:unknown[]}).customCards.length;
+    const before=cards();vi.resetModules();
+    await expect(import('./energy-flow-card')).resolves.toBeDefined();
+    expect(cards()).toBe(before);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('more than once'));
+    warn.mockRestore();
   });
   it('saves explicit motion preferences and can restore the device default without losing sensors',async()=>{
     const editor=document.createElement('energy-flow-card-editor') as Card;
