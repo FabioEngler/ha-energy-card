@@ -182,3 +182,7 @@ colors:
   battery_medium: "#FFB300"
   battery_high: "#43A047"
 ```
+
+## License
+
+Released under the [MIT License](LICENSE). Bundled Material Design Icons keep their own license; see [third-party notices](licenses/README.md).
