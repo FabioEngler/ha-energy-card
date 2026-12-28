@@ -18,6 +18,39 @@ export function powerEnvelope(power: number | null, maxPower = DEFAULT_ANIMATION
   };
 }
 
+export const MIN_WIRE = 1.5;
+export const MAX_WIRE = 18;
+/** Line thickness by power, so the size of a flow is readable without motion. */
+export function wireWidth(power: number | null, maxPower = DEFAULT_ANIMATION_POWER_MAX) {
+  if (power === null || !Number.isFinite(power) || Math.abs(power) <= 1) return MIN_WIRE;
+  return 2 + (MAX_WIRE - 2) * Math.sqrt(Math.min(1, Math.abs(power) / maxPower));
+}
+
+export interface SourceShare { key: string; color: string; power: number }
+/** Hands out sources in proportion to their share, evenly spread instead of random. */
+export class SourcePicker {
+  private owed = new Map<string, number>();
+  private sources: SourceShare[] = [];
+  private total = 0;
+
+  setSources(sources: SourceShare[]) {
+    this.sources = sources.filter(source => source.power > 0);
+    this.total = this.sources.reduce((sum, source) => sum + source.power, 0);
+    for (const key of this.owed.keys()) if (!this.sources.some(source => source.key === key)) this.owed.delete(key);
+  }
+  has(key?: string) { return this.sources.some(source => source.key === key); }
+  color(key?: string) { return this.sources.find(source => source.key === key)?.color; }
+  next(): string | undefined {
+    let best: string | undefined;
+    for (const { key, power } of this.sources) {
+      this.owed.set(key, (this.owed.get(key) ?? 0) + power / this.total);
+      if (best === undefined || this.owed.get(key)! > this.owed.get(best)! + 1e-9) best = key;
+    }
+    if (best !== undefined) this.owed.set(best, this.owed.get(best)! - 1);
+    return best;
+  }
+}
+
 const ease = (current: number, target: number, dt: number, tau: number) => target + (current - target) * Math.exp(-dt / tau);
 // Add particles between existing ones; changing density never repositions them.
 const OFFSETS = [0, .5, 1 / 6, 4 / 6, 2 / 6, 5 / 6];

@@ -7,11 +7,15 @@ An animated, responsive Home Assistant Lovelace card for **live power**. See sol
 - Glowing directional particles with short trails, smooth speed changes, and power-driven density and brightness. Streams fade into the junction, and slow down and fade before stopping or reversing.
 - Automatic home consumption: **solar + grid import + battery discharge − grid export − battery charge**.
 - Separate import/export and charge/discharge sensors, or signed sensors with configurable direction.
+- Line thickness follows power, and the line and particles into the home carry the colors of their sources.
+- Battery ring showing the state of charge, with a light running along it while charging.
+- Idle sources step back, and solar shows a moon after sunset.
+- Two columns on wide cards: diagram on the left, energy today and consumers on the right.
 - Larger home total with a segmented ring showing the estimated solar/grid/battery mix.
 - iPhone/Safari-compatible native SVG diagram icons and readable text sizes that stay consistent on narrow cards and after rotation.
 - Energy today in kWh with self-sufficiency and self-consumption, read from Home Assistant's own statistics.
 - Estimated time until the battery is full or down to its reserve.
-- Battery state of charge and a charge-level icon, glowing green when charging and red when discharging.
+- Battery state of charge with a charge-level icon and ring, glowing green when charging and red when discharging.
 - Consumer list with power, percentage, optional automatic sorting, and untracked “Other consumption”. Designed for 5–10 consumers; no hard limit.
 - Estimated household solar/grid/battery source mix. Sources are allocated proportionally across the home, export, and charging loads. This is an estimate, not measured physical routing or battery provenance.
 - Visual editor for sensor selection, labels, icons, ordering, animation, and sorting.
@@ -43,7 +47,7 @@ In the visual editor, **Flow animation** offers **Follow device preference**, **
 
 In YAML, `animation: true` always animates, `animation: false` disables motion, and omitting `animation` follows the device preference.
 
-**Full animation at (W)** sets the power ceiling for visual intensity, defaulting to **10,000 W per connection**. A logarithmic scale makes low and medium loads distinguishable, then caps at **six particles per connection**, **48 SVG units/second**, and **95% particle opacity**, with a fixed glow size. Above the ceiling, the visuals remain at those limits while actual power readings continue to display normally. Lower the setting for a smaller installation or raise it for larger loads. YAML uses `animation_power_max: 10000`.
+**Full animation at (W)** sets the power ceiling for visual intensity, defaulting to **10,000 W per connection**. A logarithmic scale makes low and medium loads distinguishable, then caps at **six particles per connection**, **48 SVG units/second**, **95% particle opacity**, and **18 units line thickness**, with a fixed glow size. Line thickness follows the square root of power, so it stays readable without motion. Above the ceiling, the visuals remain at those limits while actual power readings continue to display normally. Lower the setting for a smaller installation or raise it for larger loads. YAML uses `animation_power_max: 10000`.
 
 Each card uses one animation loop and pauses it when the diagram is off screen, the browser tab is hidden, motion is disabled, or all streams have stopped. Particle positions survive sensor updates and power-ceiling changes. Consumer rows retain their bars when sorting changes.
 
@@ -64,6 +68,10 @@ Tap a consumer to open its entity's native Home Assistant more-info dialog, incl
 
 Solar opens its production entity. Grid and battery open the combined sensor, or the sensor for the current direction when separate sensors are configured: import/export for grid and discharge/charge for battery. At idle, the first configured power sensor is used. Home and Other consumption are calculated values and do not open an entity dialog.
 
+Sources at 1 W or less appear dimmed; the battery's state of charge stays fully readable. Solar shows a moon while it is idle and Home Assistant's `sun.sun` is below the horizon, so an outage during the day still looks different. Unavailable sources are never dimmed.
+
+The line into the home is split into the estimated solar, grid, and battery shares, and each particle has the color of one source.
+
 Battery icons follow state of charge when configured. Charging above 1 W glows green; discharging above 1 W glows red. Idle or unavailable batteries have no glow. Offline consumer badges indicate that no usable reading is available; the row and totals continue to use 0 W until readings recover.
 
 The header shows **Live** only while every configured source delivers a usable reading. **Incomplete** means at least one source sensor is unavailable, **Updating** marks the short balance grace period described below, and **Disconnected** means the browser lost its connection to Home Assistant.
@@ -81,6 +89,8 @@ show_consumers: true
 ```
 
 Texts and numbers follow your Home Assistant user profile. German and English are included; other languages use English texts with their own number format.
+
+From a card width of about 700 px, energy today and consumers move next to the diagram in both layouts. No setting is needed; in a sections dashboard, widen the card or its section. A card without those two sections keeps a single column.
 
 ## Automatic sensor detection
 
@@ -200,7 +210,7 @@ npx playwright install --with-deps chromium webkit
 npm run test:browser
 ```
 
-The suite runs desktop Chromium and an iPhone profile in WebKit (Safari's browser engine). If only system Chromium is available locally, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npm run test:browser -- --project=chromium`; CI and releases still run both projects. The tests cover continuous motion, reversals, stopping, the visual caps, consumer bar transitions, reduced motion, off-screen pausing, balance-grace recovery, mobile icon positioning, minimum text sizes, and rotation. CI and release workflows run them before publishing.
+The suite runs desktop Chromium and an iPhone profile in WebKit (Safari's browser engine). If only system Chromium is available locally, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npm run test:browser -- --project=chromium`; CI and releases still run both projects. The tests cover continuous motion, reversals, stopping, the visual caps, consumer bar transitions, source colors, the charge ring, the wide layout, reduced motion, off-screen pausing, balance-grace recovery, mobile icon positioning, minimum text sizes, and rotation. CI and release workflows run them before publishing.
 
 `npm run dev` rebuilds the bundle on changes; copy the rebuilt bundle to your test Home Assistant instance and refresh the dashboard. No backend service, credentials, or separate runtime is required for the card. Home Assistant supplies entity updates through its `hass` property.
 
@@ -210,7 +220,7 @@ Diagram icon paths are bundled from Material Design Icons by Pictogrammers. See 
 
 ## Colors
 
-Open **Colors** in the visual editor to choose Solar, Grid, Battery, Home, Consumers, Charging, and Discharging colors. Enter `#RGB` or `#RRGGBB`, or use the color picker. Clearing a hex field restores the default. Colors apply consistently to circles, flow particles, source mix, and battery glow. Each consumer also has an optional color override for its bar. Incomplete hex codes are not saved.
+Open **Colors** in the visual editor to choose Solar, Grid, Battery, Home, Consumers, Charging, and Discharging colors. Enter `#RGB` or `#RRGGBB`, or use the color picker. Clearing a hex field restores the default. Colors apply consistently to circles, flow lines and particles, source mix, and battery glow. The line into the home uses the source colors. Each consumer also has an optional color override for its bar. Incomplete hex codes are not saved.
 
 ```yaml
 colors:
@@ -230,7 +240,7 @@ Quote hex values in YAML so `#` is not interpreted as a comment. Larger circles 
 
 ## Battery charge-level colors
 
-The battery **icon** is red below 20%, amber from 20% to below 80%, and green from 80%. Empty (0%) always shows red. Missing or invalid charge readings keep the icon neutral. The surrounding charging/discharging glow remains independent.
+The battery **icon** and the **ring** around it are red below 20%, amber from 20% to below 80%, and green from 80%. Empty (0%) always shows red. Missing or invalid charge readings keep the icon neutral and the ring empty. Without a state of charge sensor there is no ring. The surrounding charging/discharging glow remains independent.
 
 Change **Low battery below (%)** and **High battery from (%)** in the visual editor. Low must be smaller than high; the editor flags an invalid combination and keeps the last valid values. Under **Colors**, **Battery low**, **Battery medium**, and **Battery high** accept custom hex codes. Example:
 

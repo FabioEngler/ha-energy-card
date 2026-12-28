@@ -460,4 +460,43 @@ describe('card and editor integration',()=>{
       if(mode==='auto') expect(changed).not.toHaveProperty('animation');
     }
   });
+  describe('diagram appearance',()=>{
+    const w=(n:number|string,unit='W')=>({state:String(n),attributes:{unit_of_measurement:unit}});
+    const show=async(values:Record<string,number|string>,config:Partial<CardConfig>={},sun='above_horizon')=>{
+      const card=document.createElement('energy-flow-card') as Card;
+      card.setConfig({type:'custom:energy-flow-card',animation:false,solar_entity:'solar',grid:{entity:'grid'},battery:{entity:'battery'},battery_soc_entity:'soc',...config});
+      const send=async(next:Record<string,number|string>,at=sun)=>{card.hass={states:{...Object.fromEntries(Object.entries(next).map(([id,v])=>[id,w(v,id==='soc'?'%':'W')])),'sun.sun':{state:at,attributes:{}}}};await card.updateComplete;};
+      document.body.append(card);await send(values);
+      const root=card.shadowRoot!;
+      return {root,send,node:(name:string)=>root.querySelector(`[aria-label^="${name}:"]`)!};
+    };
+    it('draws the state of charge as a ring and marks charging',async()=>{
+      const {root,send}=await show({solar:3000,grid:0,battery:-1000,soc:62});
+      expect(root.querySelector('.charge-ring')!.getAttribute('stroke-dasharray')).toBe('62 38');
+      expect(root.querySelector('.charge-spark')).not.toBeNull();
+      await send({solar:0,grid:0,battery:1000,soc:62});expect(root.querySelector('.charge-spark')).toBeNull();
+      await send({solar:0,grid:500,battery:0,soc:'unavailable'});
+      expect(root.querySelector('.charge-ring')).toBeNull();expect(root.querySelector('.charge-ring-track')).not.toBeNull();
+      const none=await show({solar:3000,grid:0,battery:-1000},{battery_soc_entity:undefined});
+      expect(none.root.querySelector('.charge-ring-track')).toBeNull();expect(none.root.querySelector('.has-charge-ring')).toBeNull();
+    });
+    it('splits the line into the home by source',async()=>{
+      const {root,send}=await show({solar:2000,grid:1000,battery:1000,soc:50});
+      const stripes=()=>Array.from(root.querySelectorAll<SVGPathElement>('.stripe')).map(el=>[el.dataset.source,parseFloat(/stroke-width:([\d.]+)/.exec(el.getAttribute('style')!)![1])] as const);
+      const [solar,grid,battery]=stripes();
+      expect([solar[0],grid[0],battery[0]]).toEqual(['solar','grid','battery']);
+      expect(solar[1]/grid[1]).toBeCloseTo(2,1);expect(grid[1]).toBe(battery[1]);
+      await send({solar:0,grid:0,battery:0,soc:50});expect(stripes()).toEqual([]);
+    });
+    it('dims idle sources only, and shows a moon only after sunset',async()=>{
+      const {node,send}=await show({solar:0,grid:500,battery:0,soc:50},{},'below_horizon');
+      const icon=()=>node('Solar').querySelector('.node-icon')!.getAttribute('data-icon');
+      expect(['Solar','Grid','Battery','Home'].filter(n=>node(n).classList.contains('idle'))).toEqual(['Solar','Battery']);
+      expect(node('Solar').textContent).toContain('Idle');expect(icon()).toBe('mdi:weather-night');
+      const values={solar:0,grid:500,battery:0,soc:50};
+      await send(values,'above_horizon');expect(icon()).toBe('mdi:solar-power-variant');
+      await send({...values,solar:'unavailable'},'below_horizon');
+      expect(node('Solar').classList.contains('idle')).toBe(false);expect(icon()).toBe('mdi:solar-power-variant');
+    });
+  });
 });

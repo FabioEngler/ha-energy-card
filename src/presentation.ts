@@ -24,6 +24,14 @@ export function batteryAppearance(soc: number | null, net: number | null) {
   return { status, icon } as const;
 }
 
+/** Unavailable readings are not idle: they must stay clearly visible. */
+export const isIdle = (power: number | null) => power !== null && Math.abs(power) <= 1;
+
+/** A moon only when the sun has really set, never for an outage during the day. */
+export function solarIcon(hass: Hass, power: number | null) {
+  return isIdle(power) && hass.states['sun.sun']?.state === 'below_horizon' ? 'mdi:weather-night' : 'mdi:solar-power-variant';
+}
+
 export function formatShare(power: number | null, home: number | null, l: Localizer = localizer()) {
   if (power === null || home === null || home <= 0) return '—';
   const share = Math.max(0, power) / home * 100;

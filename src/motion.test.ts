@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ANIMATION_POWER_MAX, FlowMotion, MAX_PARTICLES, MAX_SPEED, powerEnvelope } from './motion';
+import { MAX_WIRE, MIN_WIRE, SourcePicker, wireWidth } from './motion';
 function advance(motion: FlowMotion, seconds: number, fps = 60) {
   for (let i = 0; i < seconds * fps; i++) motion.step(1 / fps);
 }
@@ -107,5 +108,31 @@ describe('continuous particle motion', () => {
       expect(motion.particle(i).opacity).toBeGreaterThanOrEqual(0);
       expect(motion.particle(i).opacity).toBeLessThanOrEqual(.95);
     }
+  });
+});
+
+describe('line thickness',()=>{
+  it('grows with power in both directions up to the configured maximum',()=>{
+    expect([null,NaN,0,1].map(p=>wireWidth(p))).toEqual([MIN_WIRE,MIN_WIRE,MIN_WIRE,MIN_WIRE]);
+    const widths=[50,500,2000,10000].map(p=>wireWidth(p));
+    expect(widths).toEqual([...widths].sort((a,b)=>a-b));expect(widths[0]).toBeGreaterThan(MIN_WIRE);
+    expect(wireWidth(-2000)).toBe(wireWidth(2000));
+    expect(wireWidth(50000)).toBe(MAX_WIRE);expect(wireWidth(1000,1000)).toBe(MAX_WIRE);
+  });
+});
+describe('particle sources',()=>{
+  const source=(key:string,power:number)=>({key,color:`c-${key}`,power});
+  it('matches the source shares and spreads them evenly',()=>{
+    const picker=new SourcePicker();picker.setSources([source('solar',2000),source('grid',1000),source('battery',1000)]);
+    const picks=Array.from({length:40},()=>picker.next());
+    expect(picks.filter(k=>k==='solar')).toHaveLength(20);expect(picks.filter(k=>k==='grid')).toHaveLength(10);
+    for(let i=0;i+4<=picks.length;i+=4) expect(new Set(picks.slice(i,i+4)).size).toBe(3);
+  });
+  it('drops sources without power and has nothing to offer without any',()=>{
+    const picker=new SourcePicker();picker.setSources([source('solar',500),source('grid',500)]);picker.next();
+    picker.setSources([source('solar',0),source('grid',500)]);
+    expect(picker.has('solar')).toBe(false);expect(picker.color('grid')).toBe('c-grid');
+    expect(Array.from({length:5},()=>picker.next())).toEqual(Array(5).fill('grid'));
+    picker.setSources([]);expect(picker.next()).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-import { FlowMotion, MAX_PARTICLES } from './motion';
+import { FlowMotion, MAX_PARTICLES, SourcePicker, type SourceShare } from './motion';
 
 export const FLOW_GEOMETRY = {
   'solar-flow': { x1:260,y1:172,x2:260,y2:250,hubAtEnd:true },
@@ -8,6 +8,7 @@ export const FLOW_GEOMETRY = {
 } as const;
 export type FlowId = keyof typeof FLOW_GEOMETRY;
 interface Stream { motion: FlowMotion; particles: SVGGElement[] }
+const CHARGE_SECONDS = 2.8;
 
 /** One frame loop per visible card. Lit renders sensor values, never animation frames. */
 export class FlowAnimator {
@@ -23,6 +24,12 @@ export class FlowAnimator {
   private observer?: IntersectionObserver;
   private mode?: boolean;
   private junction = 0;
+  private picker = new SourcePicker();
+  /** Source and last position of each particle on its way to the home. */
+  private origins: { key?: string; t: number }[] = [];
+  private spark?: SVGCircleElement;
+  private charge = 0;
+  private chargePhase = 0;
 
   connect() {
     if (this.connected) return;
@@ -54,12 +61,13 @@ export class FlowAnimator {
     this.observer = undefined;
     this.streams.clear();
     this.root = undefined;
-    this.glow = this.core = undefined;
+    this.glow = this.core = this.spark = undefined;
+    this.origins = [];
     this.visible = true;
     this.junction = 0;
   }
 
-  sync(root: SVGSVGElement | null, powers: Record<FlowId, number | null>, maxPower: number | undefined, mode: boolean | undefined) {
+  sync(root: SVGSVGElement | null, powers: Record<FlowId, number | null>, maxPower: number | undefined, mode: boolean | undefined, sources: SourceShare[] = [], stateOfCharge: number | null = null) {
     const previousRoot = this.root;
     this.root = root ?? undefined;
     if (previousRoot !== this.root) {
@@ -82,7 +90,22 @@ export class FlowAnimator {
       stream.particles = Array.from(group.querySelectorAll<SVGGElement>('.flow-particle'));
       stream.motion.setTarget(powers[id], maxPower);
     }
+    this.picker.setSources(sources);
+    this.spark = root?.querySelector<SVGCircleElement>('.charge-spark') ?? undefined;
+    this.charge = stateOfCharge ?? 0;
     this.runStateChanged();
+  }
+
+  /** A particle keeps the color of its source until it reaches the home. */
+  private colorHomeParticle(index: number, t: number, element: SVGGElement) {
+    const origin = this.origins[index] ??= { t };
+    if (t < origin.t || !this.picker.has(origin.key)) origin.key = this.picker.next();
+    origin.t = t;
+    const color = this.picker.color(origin.key) ?? '';
+    if (element.dataset.source !== (origin.key ?? '')) {
+      element.dataset.source = origin.key ?? '';
+      element.style.fill = color;
+    }
   }
 
   private get motionAllowed() { return this.mode === true || (this.mode !== false && !this.media?.matches); }
@@ -134,9 +157,16 @@ export class FlowAnimator {
         if (!element) continue;
         element.setAttribute('transform', `translate(${g.x1 + (g.x2 - g.x1) * particle.t},${g.y1 + (g.y2 - g.y1) * particle.t}) rotate(${angle})`);
         element.setAttribute('opacity', particle.opacity.toFixed(3));
+        if (id === 'home-flow') this.colorHomeParticle(i, particle.t, element);
         const distanceToHub = g.hubAtEnd ? 1 - particle.t : particle.t;
         arrival = Math.max(arrival, Math.max(0, 1 - distanceToHub / .2) * particle.opacity);
       }
+    }
+    if (this.spark) {
+      this.chargePhase = (this.chargePhase + dt / CHARGE_SECONDS) % 1;
+      const t = this.chargePhase;
+      this.spark.setAttribute('transform', `rotate(${(t * this.charge * 3.6).toFixed(2)})`);
+      this.spark.setAttribute('opacity', Math.max(0, Math.min(1, t / .15, (1 - t) / .15)).toFixed(3));
     }
     this.junction += (arrival - this.junction) * (1 - Math.exp(-dt / .2));
     this.glow?.setAttribute('r', String(13 + presence * 3 + this.junction * 2));

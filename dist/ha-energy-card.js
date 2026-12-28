@@ -173,8 +173,8 @@ const en = {
     ed_error_capacity: 'Enter a value above 0 kWh. Not saved yet.', ed_error_reserve: 'Enter a value from 0 to 99. Not saved yet.',
     ed_energy: 'Energy today (kWh)', ed_energy_hint: 'Choose the meters of your energy dashboard. Several meters per field are added up, for example two tariffs. Total and daily meters both work, as long as Home Assistant records statistics for them.',
     ed_energy_solar: 'Solar energy', ed_energy_grid_import: 'Imported energy', ed_energy_grid_export: 'Exported energy', ed_energy_battery_charge: 'Battery charged', ed_energy_battery_discharge: 'Battery discharged',
-    ed_soc_hint: 'Battery icon colors follow state of charge: red below the low threshold, amber in between, green from the high threshold. Charging/discharging glow is independent.',
-    ed_animation_hint: 'Follow device preference respects reduced motion. Always animate enables moving flow dots even when reduced motion is enabled on this device. Full animation at sets the power where speed, particle density, and brightness reach their limits. Higher readings still display normally.',
+    ed_soc_hint: 'The battery icon and the ring around it follow state of charge: red below the low threshold, amber in between, green from the high threshold. Charging/discharging glow is independent.',
+    ed_animation_hint: 'Follow device preference respects reduced motion. Always animate enables moving flow dots even when reduced motion is enabled on this device. Full animation at sets the power where speed, particle density, brightness, and line thickness reach their limits. Higher readings still display normally.',
     ed_error_soc: 'Low must be smaller than high, both between 0 and 100. Not saved yet.',
     ed_error_animation_max: 'Enter a value above 0 W. Not saved yet.',
     ed_colors: 'Colors', ed_colors_hint: 'Enter #RGB or #RRGGBB. Clear a hex field to restore its default.', ed_color_invalid: 'Use #RGB or #RRGGBB',
@@ -228,8 +228,8 @@ const de = {
     ed_error_capacity: 'Gib einen Wert über 0 kWh ein. Noch nicht gespeichert.', ed_error_reserve: 'Gib einen Wert von 0 bis 99 ein. Noch nicht gespeichert.',
     ed_energy: 'Energie heute (kWh)', ed_energy_hint: 'Wähle die Zähler aus deinem Energie-Dashboard. Mehrere Zähler pro Feld werden addiert, zum Beispiel zwei Tarife. Gesamt- und Tageszähler funktionieren beide, solange Home Assistant Statistiken dafür aufzeichnet.',
     ed_energy_solar: 'Solarenergie', ed_energy_grid_import: 'Bezogene Energie', ed_energy_grid_export: 'Eingespeiste Energie', ed_energy_battery_charge: 'Batterie geladen', ed_energy_battery_discharge: 'Batterie entladen',
-    ed_soc_hint: 'Das Batteriesymbol zeigt den Ladestand: rot unter dem niedrigen Schwellwert, dazwischen gelb, grün ab dem hohen Schwellwert. Das Leuchten beim Laden und Entladen ist davon unabhängig.',
-    ed_animation_hint: '„Geräteeinstellung folgen“ berücksichtigt reduzierte Bewegung. „Immer animieren“ zeigt bewegte Punkte auch dann, wenn auf dem Gerät reduzierte Bewegung aktiv ist. „Volle Animation ab“ legt fest, ab welcher Leistung Tempo, Dichte und Helligkeit ihr Maximum erreichen. Höhere Werte werden normal angezeigt.',
+    ed_soc_hint: 'Batteriesymbol und Ring zeigen den Ladestand: rot unter dem niedrigen Schwellwert, dazwischen gelb, grün ab dem hohen Schwellwert. Das Leuchten beim Laden und Entladen ist davon unabhängig.',
+    ed_animation_hint: '„Geräteeinstellung folgen“ berücksichtigt reduzierte Bewegung. „Immer animieren“ zeigt bewegte Punkte auch dann, wenn auf dem Gerät reduzierte Bewegung aktiv ist. „Volle Animation ab“ legt fest, ab welcher Leistung Tempo, Dichte, Helligkeit und Linienstärke ihr Maximum erreichen. Höhere Werte werden normal angezeigt.',
     ed_error_soc: 'Niedrig muss kleiner sein als hoch, beide zwischen 0 und 100. Noch nicht gespeichert.',
     ed_error_animation_max: 'Gib einen Wert über 0 W ein. Noch nicht gespeichert.',
     ed_colors: 'Farben', ed_colors_hint: 'Gib #RGB oder #RRGGBB ein. Ein leeres Feld stellt den Standard wieder her.', ed_color_invalid: 'Bitte #RGB oder #RRGGBB verwenden',
@@ -384,6 +384,12 @@ function batteryAppearance(soc, net) {
         : level === null ? 'mdi:battery-unknown' : level === 100 ? 'mdi:battery' : level === 0 ? 'mdi:battery-outline' : `mdi:battery-${level}`;
     return { status, icon };
 }
+/** Unavailable readings are not idle: they must stay clearly visible. */
+const isIdle = (power) => power !== null && Math.abs(power) <= 1;
+/** A moon only when the sun has really set, never for an outage during the day. */
+function solarIcon(hass, power) {
+    return isIdle(power) && hass.states['sun.sun']?.state === 'below_horizon' ? 'mdi:weather-night' : 'mdi:solar-power-variant';
+}
 function formatShare(power, home, l = localizer()) {
     if (power === null || home === null || home <= 0)
         return '—';
@@ -447,6 +453,42 @@ function powerEnvelope(power, maxPower = DEFAULT_ANIMATION_POWER_MAX) {
         brightness: .4 + .55 * intensity,
     };
 }
+const MIN_WIRE = 1.5;
+const MAX_WIRE = 18;
+/** Line thickness by power, so the size of a flow is readable without motion. */
+function wireWidth(power, maxPower = DEFAULT_ANIMATION_POWER_MAX) {
+    if (power === null || !Number.isFinite(power) || Math.abs(power) <= 1)
+        return MIN_WIRE;
+    return 2 + (MAX_WIRE - 2) * Math.sqrt(Math.min(1, Math.abs(power) / maxPower));
+}
+/** Hands out sources in proportion to their share, evenly spread instead of random. */
+class SourcePicker {
+    constructor() {
+        this.owed = new Map();
+        this.sources = [];
+        this.total = 0;
+    }
+    setSources(sources) {
+        this.sources = sources.filter(source => source.power > 0);
+        this.total = this.sources.reduce((sum, source) => sum + source.power, 0);
+        for (const key of this.owed.keys())
+            if (!this.sources.some(source => source.key === key))
+                this.owed.delete(key);
+    }
+    has(key) { return this.sources.some(source => source.key === key); }
+    color(key) { return this.sources.find(source => source.key === key)?.color; }
+    next() {
+        let best;
+        for (const { key, power } of this.sources) {
+            this.owed.set(key, (this.owed.get(key) ?? 0) + power / this.total);
+            if (best === undefined || this.owed.get(key) > this.owed.get(best) + 1e-9)
+                best = key;
+        }
+        if (best !== undefined)
+            this.owed.set(best, this.owed.get(best) - 1);
+        return best;
+    }
+}
 const ease = (current, target, dt, tau) => target + (current - target) * Math.exp(-dt / tau);
 // Add particles between existing ones; changing density never repositions them.
 const OFFSETS = [0, .5, 1 / 6, 4 / 6, 2 / 6, 5 / 6];
@@ -503,6 +545,7 @@ const FLOW_GEOMETRY = {
     'battery-flow': { x1: 260, y1: 328, x2: 260, y2: 250, hubAtEnd: true },
     'home-flow': { x1: 260, y1: 250, x2: 349, y2: 250, hubAtEnd: false },
 };
+const CHARGE_SECONDS = 2.8;
 /** One frame loop per visible card. Lit renders sensor values, never animation frames. */
 class FlowAnimator {
     constructor() {
@@ -510,6 +553,11 @@ class FlowAnimator {
         this.connected = false;
         this.visible = true;
         this.junction = 0;
+        this.picker = new SourcePicker();
+        /** Source and last position of each particle on its way to the home. */
+        this.origins = [];
+        this.charge = 0;
+        this.chargePhase = 0;
         this.pageVisibilityChanged = () => {
             if (!document.hidden)
                 this.visible = this.rootIntersectsViewport();
@@ -554,9 +602,17 @@ class FlowAnimator {
                         continue;
                     element.setAttribute('transform', `translate(${g.x1 + (g.x2 - g.x1) * particle.t},${g.y1 + (g.y2 - g.y1) * particle.t}) rotate(${angle})`);
                     element.setAttribute('opacity', particle.opacity.toFixed(3));
+                    if (id === 'home-flow')
+                        this.colorHomeParticle(i, particle.t, element);
                     const distanceToHub = g.hubAtEnd ? 1 - particle.t : particle.t;
                     arrival = Math.max(arrival, Math.max(0, 1 - distanceToHub / .2) * particle.opacity);
                 }
+            }
+            if (this.spark) {
+                this.chargePhase = (this.chargePhase + dt / CHARGE_SECONDS) % 1;
+                const t = this.chargePhase;
+                this.spark.setAttribute('transform', `rotate(${(t * this.charge * 3.6).toFixed(2)})`);
+                this.spark.setAttribute('opacity', Math.max(0, Math.min(1, t / .15, (1 - t) / .15)).toFixed(3));
             }
             this.junction += (arrival - this.junction) * (1 - Math.exp(-dt / .2));
             this.glow?.setAttribute('r', String(13 + presence * 3 + this.junction * 2));
@@ -596,11 +652,12 @@ class FlowAnimator {
         this.observer = undefined;
         this.streams.clear();
         this.root = undefined;
-        this.glow = this.core = undefined;
+        this.glow = this.core = this.spark = undefined;
+        this.origins = [];
         this.visible = true;
         this.junction = 0;
     }
-    sync(root, powers, maxPower, mode) {
+    sync(root, powers, maxPower, mode, sources = [], stateOfCharge = null) {
         const previousRoot = this.root;
         this.root = root ?? undefined;
         if (previousRoot !== this.root) {
@@ -628,7 +685,22 @@ class FlowAnimator {
             stream.particles = Array.from(group.querySelectorAll('.flow-particle'));
             stream.motion.setTarget(powers[id], maxPower);
         }
+        this.picker.setSources(sources);
+        this.spark = root?.querySelector('.charge-spark') ?? undefined;
+        this.charge = stateOfCharge ?? 0;
         this.runStateChanged();
+    }
+    /** A particle keeps the color of its source until it reaches the home. */
+    colorHomeParticle(index, t, element) {
+        const origin = this.origins[index] ??= { t };
+        if (t < origin.t || !this.picker.has(origin.key))
+            origin.key = this.picker.next();
+        origin.t = t;
+        const color = this.picker.color(origin.key) ?? '';
+        if (element.dataset.source !== (origin.key ?? '')) {
+            element.dataset.source = origin.key ?? '';
+            element.style.fill = color;
+        }
     }
     get motionAllowed() { return this.mode === true || (this.mode !== false && !this.media?.matches); }
     rootIntersectsViewport() {
@@ -670,11 +742,13 @@ var mdiHelpCircleOutline = "M11,18H13V16H11V18M12,2A10,10 0 0,0 2,12A10,10 0 0,0
 var mdiHomeLightningBoltOutline = "M5 20V12H2L12 3L22 12H19V20H5M12 5.69L7 10.19V18H17V10.19L12 5.69M11.5 18V14H9L12.5 7V11H15L11.5 18Z";
 var mdiSolarPowerVariant = "M3.33 16H11V13H4L3.33 16M13 16H20.67L20 13H13V16M21.11 18H13V22H22L21.11 18M2 22H11V18H2.89L2 22M11 8H13V11H11V8M15.76 7.21L17.18 5.79L19.3 7.91L17.89 9.33L15.76 7.21M4.71 7.91L6.83 5.79L8.24 7.21L6.12 9.33L4.71 7.91M3 2H6V4H3V2M18 2H21V4H18V2M12 7C14.76 7 17 4.76 17 2H7C7 4.76 9.24 7 12 7Z";
 var mdiTransmissionTower = "M8.28,5.45L6.5,4.55L7.76,2H16.23L17.5,4.55L15.72,5.44L15,4H9L8.28,5.45M18.62,8H14.09L13.3,5H10.7L9.91,8H5.38L4.1,10.55L5.89,11.44L6.62,10H17.38L18.1,11.45L19.89,10.56L18.62,8M17.77,22H15.7L15.46,21.1L12,15.9L8.53,21.1L8.3,22H6.23L9.12,11H11.19L10.83,12.35L12,14.1L13.16,12.35L12.81,11H14.88L17.77,22M11.4,15L10.5,13.65L9.32,18.13L11.4,15M14.68,18.12L13.5,13.64L12.6,15L14.68,18.12Z";
+var mdiWeatherNight = "M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z";
 
 // Diagram icons are native SVG paths. HTML/shadow DOM inside foreignObject
 // can be painted at the wrong origin by iOS WebKit.
 const paths = {
     'mdi:solar-power-variant': mdiSolarPowerVariant,
+    'mdi:weather-night': mdiWeatherNight,
     'mdi:transmission-tower': mdiTransmissionTower,
     'mdi:home-lightning-bolt-outline': mdiHomeLightningBoltOutline,
     'mdi:battery': mdiBattery,
@@ -1282,6 +1356,13 @@ if (!customElements.get('energy-flow-card-editor'))
 // The home ring is drawn outside the node circle: 7 units away, 4 units wide.
 const HOME_RING_OFFSET = 7;
 const HOME_RING_EDGE = HOME_RING_OFFSET + 2;
+// The charge ring replaces the battery's outline: 2 units away, 6 units wide.
+const CHARGE_RING_OFFSET = 2;
+const CHARGE_RING_EDGE = CHARGE_RING_OFFSET + 3;
+// Two columns from this card width. The gap keeps a page scrollbar, which can
+// come and go with the card's height, from switching the layout back and forth.
+const WIDE_FROM = 700;
+const WIDE_UNTIL = 670;
 const DIAGRAM_HEIGHT = 540;
 const SOLAR_Y = 120;
 const CENTER_Y = 250;
@@ -1296,9 +1377,10 @@ class EnergyFlowCard extends i$2 {
         this.batteryPower = new BatteryPowerAverage();
         this.averageBatteryPower = null;
         this.diagramScale = 1;
+        this.wide = false;
         this.observedWidth = -1;
     }
-    static { this.properties = { hass: { attribute: false }, config: { state: true }, diagramScale: { state: true }, energyChanges: { state: true } }; }
+    static { this.properties = { hass: { attribute: false }, config: { state: true }, diagramScale: { state: true }, wide: { state: true }, energyChanges: { state: true } }; }
     get l() { return localizer(this.hass); }
     updateDiagramScale() {
         const width = this.diagram?.getBoundingClientRect().width;
@@ -1328,6 +1410,7 @@ class EnergyFlowCard extends i$2 {
                 const width = entries[0]?.contentRect.width;
                 if (width !== undefined && Math.abs(width - this.observedWidth) > .1) {
                     this.observedWidth = width;
+                    this.wide = width >= (this.wide ? WIDE_UNTIL : WIDE_FROM);
                     this.updateDiagramScale();
                 }
             });
@@ -1354,6 +1437,7 @@ class EnergyFlowCard extends i$2 {
             return true;
         const next = this.hass;
         return previous.connected !== next.connected || previous.config !== next.config || localizer(previous) !== localizer(next)
+            || (Boolean(this.config.solar_entity) && previous.states['sun.sun']?.state !== next.states['sun.sun']?.state)
             || configuredEntities(this.config).some(id => previous.states[id] !== next.states[id] || previous.entities?.[id] !== next.entities?.[id]);
     }
     willUpdate() {
@@ -1381,8 +1465,8 @@ class EnergyFlowCard extends i$2 {
             this.diagram = diagram ?? undefined;
             this.updateDiagramScale();
         }
-        else if (changed.has('config')) {
-            // The layout option changes the diagram's width without resizing the card.
+        else if (changed.has('config') || changed.has('wide')) {
+            // The layout changes the diagram's width without resizing the card.
             this.updateDiagramScale();
         }
         this.flowAnimator.sync(diagram, {
@@ -1390,7 +1474,7 @@ class EnergyFlowCard extends i$2 {
             'grid-flow': m.grid ? m.grid.incoming - m.grid.outgoing : null,
             'battery-flow': m.battery ? m.battery.incoming - m.battery.outgoing : null,
             'home-flow': m.home,
-        }, this.config.animation_power_max, this.config.animation);
+        }, this.config.animation_power_max, this.config.animation, m.sources, stateOfCharge(this.hass, this.config.battery_soc_entity));
     }
     static getConfigElement() { return document.createElement('energy-flow-card-editor'); }
     /** Start with the sensors of the energy dashboard instead of an empty card. */
@@ -1442,12 +1526,24 @@ class EnergyFlowCard extends i$2 {
     }
     /** Sections dashboards; fewer than 9 of 12 columns would clip the diagram. */
     getGridOptions() { return { columns: 12, min_columns: 9 }; }
-    connection(id, power, color) {
+    connection(id, power, color, sources = []) {
         const g = FLOW_GEOMETRY[id];
-        const visual = powerEnvelope(power, this.config.animation_power_max ?? DEFAULT_ANIMATION_POWER_MAX);
+        const maxPower = this.config.animation_power_max ?? DEFAULT_ANIMATION_POWER_MAX;
+        const visual = powerEnvelope(power, maxPower);
+        const width = wireWidth(power, maxPower);
+        const total = sources.reduce((sum, source) => sum + source.power, 0);
+        // One stripe per source, side by side, for the line into the home.
+        let edge = -width / 2;
+        const stripes = visual.active && total > 0 ? sources.map(source => {
+            const share = width * source.power / total;
+            const center = edge + share / 2;
+            edge += share;
+            return w `<path d=${`M${g.x1} ${g.y1} L${g.x2} ${g.y2}`} class="wire stripe" data-source=${source.key}
+        style=${`stroke:${source.color};stroke-width:${share.toFixed(2)}px;transform:translateY(${center.toFixed(2)}px)`}/>`;
+        }) : undefined;
         const angle = Math.atan2(g.y2 - g.y1, g.x2 - g.x1) * 180 / Math.PI + (visual.direction < 0 ? 180 : 0);
-        return w `<g data-flow=${id} style=${`color:${color}`} aria-hidden="true" class="energy-flow">
-      <path d=${`M${g.x1} ${g.y1} L${g.x2} ${g.y2}`} class="wire"/>
+        return w `<g data-flow=${id} style=${`color:${color}`} aria-hidden="true" class=${`energy-flow ${visual.active ? 'active' : ''}`}>
+      ${stripes ?? w `<path d=${`M${g.x1} ${g.y1} L${g.x2} ${g.y2}`} class="wire" style=${`stroke-width:${width.toFixed(2)}px`}/>`}
       <path class="flow-static" d="M-4 -3 L0 0 L-4 3" opacity=${visual.active ? visual.brightness : 0}
         transform=${`translate(${(g.x1 + g.x2) / 2},${(g.y1 + g.y2) / 2}) rotate(${angle})`}/>
       <g class="flow-particles">${Array.from({ length: MAX_PARTICLES }, () => w `<g class="flow-particle" opacity="0">
@@ -1473,6 +1569,11 @@ class EnergyFlowCard extends i$2 {
         </circle>` : A;
         })}`;
     }
+    chargeRing({ soc, charging }, radius) {
+        return w `<circle r=${radius} class="charge-ring-track"/>
+      ${soc ? w `<circle r=${radius} pathLength="100" class="charge-ring" stroke-dasharray=${`${soc} ${100 - soc}`} transform="rotate(-90)"/>` : A}
+      ${soc && charging ? w `<circle cy=${-radius} r="4.5" class="charge-spark" opacity="0"/>` : A}`;
+    }
     nodeRadius(home = false) {
         return Math.max(home ? 64 : 52, (home ? 48 : 42) * this.diagramScale);
     }
@@ -1481,7 +1582,7 @@ class EnergyFlowCard extends i$2 {
         const scale = this.diagramScale;
         const home = this.nodeRadius(true) + HOME_RING_EDGE;
         const solarTop = compact ? SOLAR_Y - this.nodeRadius() - 28 * scale : 0;
-        const batteryBottom = compact ? BATTERY_Y + this.nodeRadius() + 42 * scale : DIAGRAM_HEIGHT;
+        const batteryBottom = compact ? BATTERY_Y + this.nodeRadius() + (this.config.battery_soc_entity ? CHARGE_RING_EDGE : 0) + 42 * scale : DIAGRAM_HEIGHT;
         const top = solar ? solarTop : CENTER_Y - home - 12;
         const bottom = battery ? batteryBottom : CENTER_Y + home + 29 * scale;
         return `0 ${top} 520 ${bottom - top}`;
@@ -1489,10 +1590,10 @@ class EnergyFlowCard extends i$2 {
     node(x, y, icon, label, power, color, sub, labelAbove = false, options = {}) {
         const value = formatPower(power, this.l);
         const radius = this.nodeRadius(options.home);
-        const outerRadius = radius + (options.home ? HOME_RING_EDGE : 0);
+        const outerRadius = radius + (options.home ? HOME_RING_EDGE : options.charge ? CHARGE_RING_EDGE : 0);
         const iconSize = 24 * this.diagramScale;
         const labelY = labelAbove ? -(outerRadius + 12 * this.diagramScale) : outerRadius + 17 * this.diagramScale;
-        return w `<g transform=${`translate(${x},${y})`} class=${`flow-node ${options.home ? 'home-node' : ''} ${options.batteryStatus ? `battery-${options.batteryStatus}` : ''} ${options.batteryLevel ? `battery-soc-${options.batteryLevel}` : ''} ${options.entity ? 'interactive' : ''}`}
+        return w `<g transform=${`translate(${x},${y})`} class=${`flow-node ${options.home ? 'home-node' : ''} ${options.batteryStatus ? `battery-${options.batteryStatus}` : ''} ${options.batteryLevel ? `battery-soc-${options.batteryLevel}` : ''} ${options.charge ? 'has-charge-ring' : ''} ${options.idle ? 'idle' : ''} ${options.entity ? 'interactive' : ''}`}
       role=${options.entity ? 'button' : A} tabindex=${options.entity ? '0' : A}
       aria-label=${`${label}: ${value}${sub ? `, ${sub}` : ''}${options.statusLabel ? `, ${options.statusLabel}` : ''}${options.statusDetail ? `, ${options.statusDetail}` : ''}${options.entity ? `. ${this.l.text('open_details')}` : ''}`}
       @click=${() => this.moreInfo(options.entity)} @keydown=${(e) => {
@@ -1501,7 +1602,9 @@ class EnergyFlowCard extends i$2 {
                 this.moreInfo(options.entity);
             }
         }}>
+      ${outerRadius > radius ? w `<circle r=${outerRadius} class="backing"/>` : A}
       <circle r=${radius} class="node" stroke=${color}/>
+      ${options.charge ? this.chargeRing(options.charge, radius + CHARGE_RING_OFFSET) : A}
       ${options.home ? this.homeRing(options.ring ?? [], options.homePower ?? null, radius + HOME_RING_OFFSET) : A}
       <svg class="node-icon" data-icon=${icon} x=${-iconSize / 2} y=${(options.home ? -34 : -28) * this.diagramScale}
         width=${iconSize} height=${iconSize} viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d=${nodeIconPath(icon)}/></svg>
@@ -1535,35 +1638,38 @@ class EnergyFlowCard extends i$2 {
         const batteryTime = remaining ? l.text(remaining.charging ? 'battery_full_in' : c$1.battery_reserve ? 'battery_reserve_in' : 'battery_empty_in', { time: formatDuration(remaining.hours) }) : undefined;
         const gridEntity = c$1.grid?.entity || (gridNet !== null && gridNet < 0 ? c$1.grid?.export_entity || c$1.grid?.import_entity : c$1.grid?.import_entity || c$1.grid?.export_entity);
         const batteryEntity = c$1.battery?.entity || (batteryNet !== null && batteryNet < -1 ? c$1.battery?.export_entity || c$1.battery?.import_entity : c$1.battery?.import_entity || c$1.battery?.export_entity) || c$1.battery_soc_entity;
-        return b `<ha-card class=${`${compact ? 'compact ' : ''}motion-${c$1.animation === true ? 'on' : c$1.animation === false ? 'off' : 'auto'}`}>
+        const today = c$1.show_energy === false ? A : this.today();
+        const wide = this.wide && (today !== A || c$1.show_consumers !== false);
+        const homeColor = m.sources.reduce((top, s) => s.power > (top?.power ?? 0) ? s : top, undefined)?.color ?? 'var(--ef-home)';
+        return b `<ha-card class=${`${compact ? 'compact ' : ''}${wide ? 'wide ' : ''}motion-${c$1.animation === true ? 'on' : c$1.animation === false ? 'off' : 'auto'}`}>
       ${c$1.show_header !== false ? b `<header><div><span class="eyebrow">${l.text('power_flow')}</span><h2>${c$1.title || l.text('default_title')}</h2></div>${statusBadge}</header>`
             // Without a header, problems must still be visible.
             : status === 'live' ? A : b `<header class="status-only">${statusBadge}</header>`}
-      <svg class=${`diagram motion-${c$1.animation === true ? 'on' : c$1.animation === false ? 'off' : 'auto'}`} viewBox=${this.viewBox(solarPresent, batteryPresent, compact)} role="group" aria-label=${l.text('diagram_label', { nodes: nodeNames })}>
+      <div class="columns"><div class="main"><svg class=${`diagram motion-${c$1.animation === true ? 'on' : c$1.animation === false ? 'off' : 'auto'}`} viewBox=${this.viewBox(solarPresent, batteryPresent, compact)} role="group" aria-label=${l.text('diagram_label', { nodes: nodeNames })}>
         <defs><radialGradient id="junction-halo"><stop offset="0" stop-color="currentColor" stop-opacity=".8"/><stop offset=".35" stop-color="currentColor" stop-opacity=".25"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>
         ${solarPresent ? this.connection('solar-flow', m.solar, 'var(--ef-solar)') : A}
         ${gridPresent ? this.connection('grid-flow', gridNet, 'var(--ef-grid)') : A}
         ${batteryPresent ? this.connection('battery-flow', batteryNet, 'var(--ef-battery)') : A}
-        ${this.connection('home-flow', m.home, 'var(--ef-home)')}
+        ${this.connection('home-flow', m.home, homeColor, m.sources)}
         <circle cx="260" cy="250" r="13" class="junction-glow" fill="url(#junction-halo)" opacity="0" aria-hidden="true"/>
         <circle cx="260" cy="250" r="3.5" class="junction"/>
-        ${solarPresent ? this.node(260, SOLAR_Y, 'mdi:solar-power-variant', l.text('solar'), m.solar, 'var(--ef-solar)', l.text('production'), true, { entity: c$1.solar_entity }) : A}
-        ${gridPresent ? this.node(100, CENTER_Y, 'mdi:transmission-tower', l.text('grid'), gridNet === null ? null : Math.abs(gridNet), 'var(--ef-grid)', l.text(gridNet === null ? 'unavailable' : gridNet < 0 ? 'exporting' : gridNet > 0 ? 'importing' : 'idle'), false, { entity: gridEntity }) : A}
+        ${solarPresent ? this.node(260, SOLAR_Y, solarIcon(this.hass, m.solar), l.text('solar'), m.solar, 'var(--ef-solar)', l.text(isIdle(m.solar) ? 'idle' : 'production'), true, { entity: c$1.solar_entity, idle: isIdle(m.solar) }) : A}
+        ${gridPresent ? this.node(100, CENTER_Y, 'mdi:transmission-tower', l.text('grid'), gridNet === null ? null : Math.abs(gridNet), 'var(--ef-grid)', l.text(gridNet === null ? 'unavailable' : isIdle(gridNet) ? 'idle' : gridNet < 0 ? 'exporting' : 'importing'), false, { entity: gridEntity, idle: isIdle(gridNet) }) : A}
         ${this.node(420, CENTER_Y, 'mdi:home-lightning-bolt-outline', l.text('home'), m.home, 'var(--ef-home)', l.text(m.updating ? 'status_updating' : 'calculated'), false, { home: true, ring: m.sources, homePower: m.home })}
-        ${batteryPresent ? this.node(260, BATTERY_Y, battery.icon, l.text('battery'), batteryNet === null ? null : Math.abs(batteryNet), 'var(--ef-battery)', soc !== null ? l.percent(soc) : c$1.battery_soc_entity ? l.text('soc_missing') : undefined, false, { entity: batteryEntity, batteryStatus: battery.status, batteryLevel: batterySocBand(soc, c$1.battery_soc_low, c$1.battery_soc_high), statusLabel: l.text(battery.status), statusDetail: batteryTime }) : A}
+        ${batteryPresent ? this.node(260, BATTERY_Y, battery.icon, l.text('battery'), batteryNet === null ? null : Math.abs(batteryNet), 'var(--ef-battery)', soc !== null ? l.percent(soc) : c$1.battery_soc_entity ? l.text('soc_missing') : undefined, false, { entity: batteryEntity, batteryStatus: battery.status, batteryLevel: batterySocBand(soc, c$1.battery_soc_low, c$1.battery_soc_high), statusLabel: l.text(battery.status), statusDetail: batteryTime, idle: isIdle(batteryNet), charge: c$1.battery_soc_entity ? { soc, charging: battery.status === 'charging' } : undefined }) : A}
       </svg>
       ${c$1.show_sources === false ? A : b `<section class="mix" aria-label=${l.text('sources_label')}>
         <div class="section-title">${l.text('sources_title')} <span>${l.text(m.updating ? 'status_updating' : 'sources_mix')}</span></div>
         <div class="mix-bar">${m.sources.map(s => b `<div style=${`width:${m.home ? s.power / m.home * 100 : 0}%;background:${s.color}`} title=${`${l.text(s.key)}: ${formatPower(s.power, l)}`}></div>`)}</div>
         <div class="legend">${m.sources.map(s => b `<span><i style=${`background:${s.color}`}></i>${l.text(s.key)} <b>${formatPower(s.power, l)}</b></span>`)}</div>
         ${m.updating ? b `<p class="hint" role="status">${updatingHint}</p>` : compact ? A : b `<p class="hint">${l.text('sources_hint')}</p>`}
-      </section>`}
-      ${c$1.show_energy === false ? A : this.today()}
+      </section>`}</div>
+      <div class="side">${today}
       ${c$1.show_consumers === false ? A : b `<section class="consumers">
         <div class="section-title">${l.text('consumers')} <span>${l.count('device', m.consumers.length)}</span></div>
         ${c(m.consumers, device => device.entity, device => this.consumer(device.name || String(this.hass.states[device.entity]?.attributes.friendly_name || device.entity), device.power, m.home, { entity: device.entity, icon: device.icon, offline: device.unavailable, color: device.color }))}
         ${this.consumer(l.text('other'), m.other, m.home, { icon: 'mdi:dots-horizontal' })}
-      </section>`}
+      </section>`}</div></div>
       ${m.mismatch ? b `<p class="warning" role="status">${l.text('warning_mismatch')}</p>` : A}
       ${m.home === null && !m.updating ? b `<p class="warning" role="status">${l.text('warning_unavailable')}</p>` : A}
     </ha-card>`;
@@ -1619,19 +1725,30 @@ class EnergyFlowCard extends i$2 {
     .diagram { width:100%;display:block;overflow:visible;margin:8px auto 20px;max-width:540px; }
     .node { fill:var(--ha-card-background,var(--card-background-color,#191c24));stroke-width:2; }
     .home-node .value { font-size:calc(20px * var(--ef-diagram-text-scale,1));font-weight:750; }.home-node .value.unavailable-value { font-size:calc(13px * var(--ef-diagram-text-scale,1)); }.home-node .node { stroke-width:1.5; }
+    .backing { fill:var(--ha-card-background,var(--card-background-color,#191c24)); }
+    .has-charge-ring .node { stroke-width:0; }
+    .charge-ring-track,.charge-ring { fill:none;stroke-width:6; }.charge-ring-track { stroke:var(--divider-color,#444); }.charge-ring { stroke:var(--battery-level-color);stroke-linecap:round; }
+    .charge-spark { display:none;fill:#fff;stroke:var(--battery-level-color);stroke-width:2; }.diagram[data-motion] .charge-spark { display:block; }
+    .node,.node-icon,.flow-node text { transition:opacity .6s,stroke-opacity .6s; }
+    .idle .node { stroke-opacity:.4; }.idle .node-icon,.idle .value,.idle .sub,.idle .label,.idle .battery-status-label { opacity:.5; }.idle.has-charge-ring .sub { opacity:1; }
     .home-ring-track,.home-ring-segment { fill:none;stroke-width:4; }.home-ring-track { stroke:var(--divider-color,#444); }
     .battery-charging { --battery-state-color:var(--ef-charging); }.battery-discharging { --battery-state-color:var(--ef-discharging); }
     .battery-charging .node,.battery-discharging .node { stroke:var(--battery-state-color);filter:drop-shadow(0 0 6px var(--battery-state-color)); }
-    .battery-soc-low .node-icon { color:var(--ef-battery_low,#ef5350); }
-    .battery-soc-medium .node-icon { color:var(--ef-battery_medium,#ffb300); }
-    .battery-soc-high .node-icon { color:var(--ef-battery_high,#43a047); }
+    .battery-soc-low { --battery-level-color:var(--ef-battery_low,#ef5350); }
+    .battery-soc-medium { --battery-level-color:var(--ef-battery_medium,#ffb300); }
+    .battery-soc-high { --battery-level-color:var(--ef-battery_high,#43a047); }
+    .battery-soc-low .node-icon,.battery-soc-medium .node-icon,.battery-soc-high .node-icon { color:var(--battery-level-color); }
     .battery-status-label { font-size:calc(12px * var(--ef-diagram-text-scale,1));fill:var(--battery-state-color,var(--secondary-text-color,#aaa)); }
-    .interactive { cursor:pointer; }.flow-node:focus-visible { outline:none; }.flow-node:focus-visible .node { stroke-width:4;stroke:var(--primary-color,#68b7ff); }
+    /* Glow from behind the ring, so it never tints the ring's empty part. */
+    .has-charge-ring .node { filter:none; }.battery-charging .backing,.battery-discharging .backing { filter:drop-shadow(0 0 6px var(--battery-state-color)); }
+    .interactive { cursor:pointer; }.flow-node:focus-visible { outline:none; }.flow-node:focus-visible .node { stroke-width:4;stroke:var(--primary-color,#68b7ff); }.has-charge-ring:focus-visible .backing { stroke-width:7;stroke:var(--primary-color,#68b7ff); }
     text { fill:var(--primary-text-color,#eee);text-anchor:middle;font-family:inherit; }.value { font-size:calc(15px * var(--ef-diagram-text-scale,1));font-weight:600;font-variant-numeric:tabular-nums; }.value.unavailable-value { font-size:calc(12px * var(--ef-diagram-text-scale,1)); }.sub { font-size:calc(12px * var(--ef-diagram-text-scale,1));fill:var(--secondary-text-color,#aaa); }.label { font-size:calc(13px * var(--ef-diagram-text-scale,1));fill:var(--secondary-text-color,#aaa); }
     .node-icon { fill:currentColor;pointer-events:none; }
-    .energy-flow { pointer-events:none; }.wire { fill:none;stroke:currentColor;stroke-width:1.5;opacity:.23; }
+    .energy-flow { pointer-events:none; }.wire { fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;opacity:.23;transition:stroke-width .5s,transform .5s; }.active .wire { opacity:.32; }.wire.stripe { stroke-linecap:butt; }
     .flow-static { fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
     .flow-particles { display:none;fill:currentColor;filter:drop-shadow(0 0 1.5px currentColor); }
+    /* One shadow color cannot match particles from several sources. */
+    [data-flow="home-flow"] .flow-particles { filter:none; }
     .diagram[data-motion] .flow-particles { display:block; }.diagram[data-motion] .flow-static { display:none; }
     .junction { fill:var(--primary-text-color,#eee); }.junction-glow { pointer-events:none; }
     section { padding:0 24px 20px; }.section-title { display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:600;margin-bottom:14px; }.section-title span { font-size:12px;font-weight:400;color:var(--secondary-text-color); }
@@ -1652,14 +1769,16 @@ class EnergyFlowCard extends i$2 {
     .tile strong { font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap; }button.tile:focus-visible { outline:2px solid var(--primary-color,#68b7ff);outline-offset:2px; }
     .meters { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px 20px;margin-top:14px; }.meter .row { font-size:13px; }.meter .row strong { font-size:14px; }.meter .track { display:block; }
     .warning { margin:0;padding:0 24px 20px;font-size:12px;color:var(--warning-color,#e7ac55);line-height:1.5; }.empty { padding:24px;line-height:1.6; }
-    .motion-off .track span,.motion-off .mix-bar div { transition:none; }
-    @media (prefers-reduced-motion:reduce) { .motion-auto .track span,.motion-auto .mix-bar div { transition:none; } }
+    .motion-off :is(.track span,.mix-bar div,.wire,.node,.node-icon,text) { transition:none; }
+    @media (prefers-reduced-motion:reduce) { .motion-auto :is(.track span,.mix-bar div,.wire,.node,.node-icon,text) { transition:none; } }
     header.status-only { justify-content:flex-end;padding-top:14px; }
     .compact header { padding:14px 16px 0; }.compact .eyebrow { display:none; }.compact h2 { margin:0;font-size:17px; }
     .compact .diagram { max-width:400px;margin:4px auto 10px; }
     .compact section { padding:0 16px 12px; }.compact .section-title { font-size:13px;margin-bottom:8px; }.compact .legend { margin-top:8px;gap:4px 12px; }
     .compact .consumers,.compact .today { padding-top:12px; }.compact .tile { padding:7px 9px;gap:2px; }.compact .tile strong { font-size:14px; }.compact .meters { margin-top:10px; }.compact .consumer { min-height:38px;margin:0;padding:5px 0;gap:10px; }.compact .consumer-icon { flex-basis:26px;height:26px;--mdc-icon-size:18px; }
     .compact .row strong { font-size:14px; }.compact .track { height:3px;margin-top:3px; }.compact .warning { padding:0 16px 12px; }
+    .wide .columns { display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);margin-bottom:12px; }.wide .main { align-self:center; }.wide .side { border-left:1px solid var(--divider-color,#333); }
+    .wide .side section:first-child { border-top:0;padding-top:12px; }.wide .main section { padding-bottom:12px; }
     @media (max-width:360px) { header { padding:18px 16px 0; } section,.warning { padding-left:16px;padding-right:16px; }.legend { gap:8px; } }
   `; }
 }

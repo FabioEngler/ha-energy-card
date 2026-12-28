@@ -306,3 +306,50 @@ test('colors the battery icon by charge level independently of its charging glow
   await update(page,{soc:90});expect(await iconColor()).toBe('rgb(119, 136, 153)');
   await update(page,{soc:'unavailable'});expect(await iconColor()).toBe('rgb(238, 238, 238)');
 });
+
+test('colors particles into the home in the proportions of their sources',async({page})=>{
+  const fills=()=>page.locator('[data-flow="home-flow"] .flow-particle').evaluateAll(els=>els.map(el=>getComputedStyle(el).fill));
+  const solar='rgb(246, 189, 79)',grid='rgb(169, 154, 247)';
+  await update(page,{solar:5000,grid:5000,battery:0});
+  await expect.poll(async()=>new Set((await fills()).filter(f=>f===solar||f===grid)).size).toBe(2);
+  await update(page,{solar:0,grid:5000});
+  await expect.poll(async()=>(await fills()).every(f=>f===grid)).toBe(true);
+});
+
+test('scales line thickness with power without moving the thin idle line',async({page})=>{
+  const width=()=>page.locator('[data-flow="grid-flow"] .wire').evaluate(el=>parseFloat(getComputedStyle(el).strokeWidth));
+  await update(page,{grid:0});await expect.poll(width).toBe(1.5);
+  await update(page,{grid:1000});await page.waitForTimeout(700);const low=await width();
+  await update(page,{grid:8000});await page.waitForTimeout(700);
+  expect(low).toBeGreaterThan(3);expect(await width()).toBeGreaterThan(low*1.8);
+});
+
+test('runs a light along the charge ring only while charging and moving',async({page})=>{
+  const spark=page.locator('.charge-spark');
+  await update(page,{battery:-1000,soc:70});await expect(spark).toHaveCount(1);
+  const first=await spark.getAttribute('transform');await page.waitForTimeout(200);
+  expect(await spark.getAttribute('transform')).not.toBe(first);
+  await configure(page,{animation:false});await expect(spark).toBeHidden();
+  await configure(page,{animation:true});await update(page,{battery:500});await expect(spark).toHaveCount(0);
+});
+
+test('uses two columns only when wide enough and only with content for the second',async({page})=>{
+  await configure(page,{animation:false});
+  const columns=()=>page.locator('energy-flow-card').evaluate(el=>{
+    const root=el.shadowRoot!,r=(s:string)=>root.querySelector(s)?.getBoundingClientRect();
+    const main=r('.main')!,side=r('.side')!;
+    return {beside:side.left>=main.right-1 && side.width>0,overflow:document.documentElement.scrollWidth>innerWidth,diagram:r('.diagram')!.width};
+  });
+  const at=async(width:number)=>{await page.setViewportSize({width,height:1000});await page.waitForTimeout(100);return columns();};
+  expect(await at(690)).toMatchObject({beside:false,overflow:false});
+  const wide=await at(720);expect(wide).toMatchObject({beside:true,overflow:false});expect(wide.diagram).toBeGreaterThan(300);
+  // Between both limits the layout stays as it is.
+  expect((await at(685)).beside).toBe(true);expect((await at(660)).beside).toBe(false);
+  await at(1000);
+  await expect.poll(()=>page.locator('energy-flow-card').evaluate(el=>{
+    const width=el.shadowRoot!.querySelector('.diagram')!.getBoundingClientRect().width;
+    return Math.abs(Number(el.style.getPropertyValue('--ef-diagram-text-scale')||1)-Math.max(1,520/width));
+  })).toBeLessThan(.002);
+  await configure(page,{show_consumers:false});
+  expect((await columns()).beside).toBe(false);
+});
