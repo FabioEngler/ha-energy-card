@@ -62,6 +62,12 @@ class EnergyFlowCard extends LitElement {
   private diagram?: SVGSVGElement;
   private resizeObserver?: ResizeObserver;
   private observedWidth = -1;
+  private layoutFrame?: number;
+  private updateLayout() {
+    const width = this.getBoundingClientRect().width;
+    if (width) this.wide = width >= (this.wide ? WIDE_UNTIL : WIDE_FROM);
+    this.updateDiagramScale();
+  }
   private updateDiagramScale() {
     const width = this.diagram?.getBoundingClientRect().width;
     if (!width) return;
@@ -88,8 +94,12 @@ class EnergyFlowCard extends LitElement {
         const width = entries[0]?.contentRect.width;
         if (width !== undefined && Math.abs(width - this.observedWidth) > .1) {
           this.observedWidth = width;
-          this.wide = width >= (this.wide ? WIDE_UNTIL : WIDE_FROM);
-          this.updateDiagramScale();
+          // Resizing the observed card inside its own observer is reported as a
+          // ResizeObserver loop, so apply the new layout with the next frame.
+          this.layoutFrame ??= requestAnimationFrame(() => {
+            this.layoutFrame = undefined;
+            this.updateLayout();
+          });
         }
       });
       this.resizeObserver.observe(this);
@@ -104,6 +114,8 @@ class EnergyFlowCard extends LitElement {
     this.energyStatistics.disconnect();
     this.batteryPower.reset();
     this.resizeObserver?.disconnect();
+    if (this.layoutFrame !== undefined) cancelAnimationFrame(this.layoutFrame);
+    this.layoutFrame = undefined;
     this.resizeObserver = undefined;
     this.diagram = undefined;
     this.observedWidth = -1;
@@ -138,7 +150,7 @@ class EnergyFlowCard extends LitElement {
     const diagram = this.renderRoot.querySelector<SVGSVGElement>('.diagram');
     if (diagram !== (this.diagram ?? null)) {
       this.diagram = diagram ?? undefined;
-      this.updateDiagramScale();
+      this.updateLayout();
     } else if (changed.has('config') || changed.has('wide')) {
       // The layout changes the diagram's width without resizing the card.
       this.updateDiagramScale();

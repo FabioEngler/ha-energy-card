@@ -1382,6 +1382,12 @@ class EnergyFlowCard extends i$2 {
     }
     static { this.properties = { hass: { attribute: false }, config: { state: true }, diagramScale: { state: true }, wide: { state: true }, energyChanges: { state: true } }; }
     get l() { return localizer(this.hass); }
+    updateLayout() {
+        const width = this.getBoundingClientRect().width;
+        if (width)
+            this.wide = width >= (this.wide ? WIDE_UNTIL : WIDE_FROM);
+        this.updateDiagramScale();
+    }
     updateDiagramScale() {
         const width = this.diagram?.getBoundingClientRect().width;
         if (!width)
@@ -1410,8 +1416,12 @@ class EnergyFlowCard extends i$2 {
                 const width = entries[0]?.contentRect.width;
                 if (width !== undefined && Math.abs(width - this.observedWidth) > .1) {
                     this.observedWidth = width;
-                    this.wide = width >= (this.wide ? WIDE_UNTIL : WIDE_FROM);
-                    this.updateDiagramScale();
+                    // Resizing the observed card inside its own observer is reported as a
+                    // ResizeObserver loop, so apply the new layout with the next frame.
+                    this.layoutFrame ??= requestAnimationFrame(() => {
+                        this.layoutFrame = undefined;
+                        this.updateLayout();
+                    });
                 }
             });
             this.resizeObserver.observe(this);
@@ -1426,6 +1436,9 @@ class EnergyFlowCard extends i$2 {
         this.energyStatistics.disconnect();
         this.batteryPower.reset();
         this.resizeObserver?.disconnect();
+        if (this.layoutFrame !== undefined)
+            cancelAnimationFrame(this.layoutFrame);
+        this.layoutFrame = undefined;
         this.resizeObserver = undefined;
         this.diagram = undefined;
         this.observedWidth = -1;
@@ -1463,7 +1476,7 @@ class EnergyFlowCard extends i$2 {
         const diagram = this.renderRoot.querySelector('.diagram');
         if (diagram !== (this.diagram ?? null)) {
             this.diagram = diagram ?? undefined;
-            this.updateDiagramScale();
+            this.updateLayout();
         }
         else if (changed.has('config') || changed.has('wide')) {
             // The layout changes the diagram's width without resizing the card.

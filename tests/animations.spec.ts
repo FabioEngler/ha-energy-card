@@ -334,22 +334,27 @@ test('runs a light along the charge ring only while charging and moving',async({
 });
 
 test('uses two columns only when wide enough and only with content for the second',async({page})=>{
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(String(error)));
   await configure(page,{animation:false});
   const columns=()=>page.locator('energy-flow-card').evaluate(el=>{
     const root=el.shadowRoot!,r=(s:string)=>root.querySelector(s)?.getBoundingClientRect();
     const main=r('.main')!,side=r('.side')!;
-    return {beside:side.left>=main.right-1 && side.width>0,overflow:document.documentElement.scrollWidth>innerWidth,diagram:r('.diagram')!.width};
+    return {card:el.getBoundingClientRect().width,beside:side.left>=main.right-1 && side.width>0,overflow:document.documentElement.scrollWidth>innerWidth,diagram:r('.diagram')!.width};
   });
-  const at=async(width:number)=>{await page.setViewportSize({width,height:1000});await page.waitForTimeout(100);return columns();};
-  expect(await at(690)).toMatchObject({beside:false,overflow:false});
-  const wide=await at(720);expect(wide).toMatchObject({beside:true,overflow:false});expect(wide.diagram).toBeGreaterThan(300);
+  const at=async(width:number,beside:boolean)=>{
+    await page.setViewportSize({width,height:1000});
+    await expect.poll(columns).toMatchObject({card:width,beside,overflow:false});
+    // The layout must also stay that way.
+    await page.waitForTimeout(150);expect(await columns()).toMatchObject({card:width,beside});
+  };
+  await at(690,false);await at(720,true);expect((await columns()).diagram).toBeGreaterThan(300);
   // Between both limits the layout stays as it is.
-  expect((await at(685)).beside).toBe(true);expect((await at(660)).beside).toBe(false);
-  await at(1000);
+  await at(685,true);await at(660,false);await at(1000,true);
   await expect.poll(()=>page.locator('energy-flow-card').evaluate(el=>{
     const width=el.shadowRoot!.querySelector('.diagram')!.getBoundingClientRect().width;
     return Math.abs(Number(el.style.getPropertyValue('--ef-diagram-text-scale')||1)-Math.max(1,520/width));
   })).toBeLessThan(.002);
   await configure(page,{show_consumers:false});
   expect((await columns()).beside).toBe(false);
+  expect(errors).toEqual([]);
 });
