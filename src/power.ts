@@ -1,4 +1,5 @@
 import type { ColorKey } from './colors';
+import type { EnergyConfig } from './energy';
 import { localizer, type Localizer } from './i18n';
 export interface EntityState { state: string; attributes: { unit_of_measurement?: string; [key: string]: unknown } }
 export interface Hass { states: Record<string, EntityState>; connected?: boolean; config?: unknown; entities?: Record<string, unknown>;
@@ -14,7 +15,10 @@ export interface CardConfig {
   colors?: Partial<Record<ColorKey,string>>;
   animation_power_max?: number;
   layout?: 'normal' | 'compact';
-  show_header?: boolean; show_sources?: boolean; show_consumers?: boolean;
+  show_header?: boolean; show_sources?: boolean; show_consumers?: boolean; show_energy?: boolean;
+  energy?: EnergyConfig;
+  /** Usable capacity in kWh and the share in % that is never discharged. */
+  battery_capacity?: number; battery_reserve?: number;
 }
 const WATTS_PER_UNIT: Record<string, number> = { mW: .001, W: 1, kW: 1000, MW: 1_000_000 };
 export const POWER_UNITS = Object.keys(WATTS_PER_UNIT);

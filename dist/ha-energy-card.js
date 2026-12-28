@@ -148,6 +148,12 @@ const en = {
     offline: 'Offline', offline_hint: 'No usable power reading. Counted as 0 W.',
     warning_mismatch: 'Measurements do not balance. Check sensor directions, overlapping consumers, and update timing.',
     warning_unavailable: 'Some source sensors are unavailable or do not report a power unit such as W or kW. Totals that depend on them are unavailable.',
+    battery_full_in: 'Full in {time}', battery_empty_in: 'Empty in {time}', battery_reserve_in: 'At reserve in {time}',
+    today: 'Today', today_label: 'Energy today', today_hint: 'Since midnight',
+    today_solar: 'Produced', today_home: 'Consumed', today_grid_import: 'Imported', today_grid_export: 'Exported', today_battery_charge: 'Charged', today_battery_discharge: 'Discharged',
+    self_sufficiency: 'Self-sufficiency', self_consumption: 'Self-consumption',
+    today_missing: 'Consumption needs these additional energy sensors: {fields}.',
+    today_no_statistics: 'No statistics recorded for {sensors}.',
     empty: 'Select your solar, grid, and battery sensors in the visual editor to get started.',
     // Editor
     ed_detect: 'Detect sensors', ed_detecting: 'Searching…',
@@ -161,6 +167,12 @@ const en = {
     ed_animation_max: 'Full animation at (W)', ed_sort: 'Sort consumers by current power',
     ed_layout: 'Layout', ed_layout_normal: 'Normal', ed_layout_compact: 'Compact',
     ed_show_header: 'Show title', ed_show_sources: 'Show home power sources', ed_show_consumers: 'Show consumers',
+    ed_show_energy: 'Show energy today',
+    ed_capacity: 'Usable battery capacity (kWh)', ed_reserve: 'Battery reserve (%)',
+    ed_capacity_hint: 'With capacity and state of charge, the card estimates the time until the battery is full or down to its reserve.',
+    ed_error_capacity: 'Enter a value above 0 kWh. Not saved yet.', ed_error_reserve: 'Enter a value from 0 to 99. Not saved yet.',
+    ed_energy: 'Energy today (kWh)', ed_energy_hint: 'Choose the meters of your energy dashboard. Several meters per field are added up, for example two tariffs. Total and daily meters both work, as long as Home Assistant records statistics for them.',
+    ed_energy_solar: 'Solar energy', ed_energy_grid_import: 'Imported energy', ed_energy_grid_export: 'Exported energy', ed_energy_battery_charge: 'Battery charged', ed_energy_battery_discharge: 'Battery discharged',
     ed_soc_hint: 'Battery icon colors follow state of charge: red below the low threshold, amber in between, green from the high threshold. Charging/discharging glow is independent.',
     ed_animation_hint: 'Follow device preference respects reduced motion. Always animate enables moving flow dots even when reduced motion is enabled on this device. Full animation at sets the power where speed, particle density, and brightness reach their limits. Higher readings still display normally.',
     ed_error_soc: 'Low must be smaller than high, both between 0 and 100. Not saved yet.',
@@ -178,7 +190,7 @@ const en = {
 };
 const de = {
     power_flow: 'Energiefluss', default_title: 'Energie live',
-    status_live: 'Live', status_updating: 'Aktualisiert', status_incomplete: 'Unvollständig', status_disconnected: 'Getrennt',
+    status_live: 'Live', status_updating: 'Abgleich', status_incomplete: 'Unvollständig', status_disconnected: 'Getrennt',
     solar: 'Solar', grid: 'Netz', battery: 'Batterie', home: 'Haus',
     production: 'Erzeugung', importing: 'Bezug', exporting: 'Einspeisung', idle: 'Inaktiv',
     charging: 'Lädt', discharging: 'Entlädt', calculated: 'Berechnet', unavailable: 'Keine Daten', soc_missing: 'Stand —',
@@ -192,6 +204,12 @@ const de = {
     offline: 'Offline', offline_hint: 'Kein brauchbarer Leistungswert. Zählt als 0 W.',
     warning_mismatch: 'Die Messwerte passen nicht zusammen. Prüfe Richtung der Sensoren, doppelt gezählte Verbraucher und Aktualisierungszeiten.',
     warning_unavailable: 'Einige Quellensensoren sind nicht verfügbar oder liefern keine Leistung in einer Einheit wie W oder kW. Davon abhängige Summen fehlen.',
+    battery_full_in: 'Voll in {time}', battery_empty_in: 'Leer in {time}', battery_reserve_in: 'Reserve in {time}',
+    today: 'Heute', today_label: 'Energie heute', today_hint: 'Seit Mitternacht',
+    today_solar: 'Erzeugt', today_home: 'Verbraucht', today_grid_import: 'Bezogen', today_grid_export: 'Eingespeist', today_battery_charge: 'Geladen', today_battery_discharge: 'Entladen',
+    self_sufficiency: 'Autarkie', self_consumption: 'Eigenverbrauch',
+    today_missing: 'Für den Verbrauch fehlen noch Energiesensoren: {fields}.',
+    today_no_statistics: 'Keine Statistik vorhanden für {sensors}.',
     empty: 'Wähle im visuellen Editor deine Sensoren für Solar, Netz und Batterie aus.',
     ed_detect: 'Sensoren erkennen', ed_detecting: 'Suche läuft…',
     ed_detect_hint: 'Füllt leere Felder aus deinem Energie-Dashboard oder anhand eindeutig benannter Sensoren. Vorhandene Einstellungen bleiben erhalten.',
@@ -204,6 +222,12 @@ const de = {
     ed_animation_max: 'Volle Animation ab (W)', ed_sort: 'Verbraucher nach aktueller Leistung sortieren',
     ed_layout: 'Darstellung', ed_layout_normal: 'Normal', ed_layout_compact: 'Kompakt',
     ed_show_header: 'Titel anzeigen', ed_show_sources: 'Stromquellen anzeigen', ed_show_consumers: 'Verbraucher anzeigen',
+    ed_show_energy: 'Energie heute anzeigen',
+    ed_capacity: 'Nutzbare Batteriekapazität (kWh)', ed_reserve: 'Batteriereserve (%)',
+    ed_capacity_hint: 'Mit Kapazität und Ladestand schätzt die Karte, wann die Batterie voll oder bis auf die Reserve entladen ist.',
+    ed_error_capacity: 'Gib einen Wert über 0 kWh ein. Noch nicht gespeichert.', ed_error_reserve: 'Gib einen Wert von 0 bis 99 ein. Noch nicht gespeichert.',
+    ed_energy: 'Energie heute (kWh)', ed_energy_hint: 'Wähle die Zähler aus deinem Energie-Dashboard. Mehrere Zähler pro Feld werden addiert, zum Beispiel zwei Tarife. Gesamt- und Tageszähler funktionieren beide, solange Home Assistant Statistiken dafür aufzeichnet.',
+    ed_energy_solar: 'Solarenergie', ed_energy_grid_import: 'Bezogene Energie', ed_energy_grid_export: 'Eingespeiste Energie', ed_energy_battery_charge: 'Batterie geladen', ed_energy_battery_discharge: 'Batterie entladen',
     ed_soc_hint: 'Das Batteriesymbol zeigt den Ladestand: rot unter dem niedrigen Schwellwert, dazwischen gelb, grün ab dem hohen Schwellwert. Das Leuchten beim Laden und Entladen ist davon unabhängig.',
     ed_animation_hint: '„Geräteeinstellung folgen“ berücksichtigt reduzierte Bewegung. „Immer animieren“ zeigt bewegte Punkte auch dann, wenn auf dem Gerät reduzierte Bewegung aktiv ist. „Volle Animation ab“ legt fest, ab welcher Leistung Tempo, Dichte und Helligkeit ihr Maximum erreichen. Höhere Werte werden normal angezeigt.',
     ed_error_soc: 'Niedrig muss kleiner sein als hoch, beide zwischen 0 und 100. Noch nicht gespeichert.',
@@ -243,7 +267,8 @@ function create(language, numberFormat) {
             }
             formats.set(digits, format);
         }
-        return format.format(value);
+        // Avoid "-0" for tiny negative readings.
+        return format.format(Math.abs(value) < .5 / 10 ** digits ? 0 : value);
     };
     return {
         text, number,
@@ -669,6 +694,151 @@ const paths = {
 };
 function nodeIconPath(icon) { return paths[icon] ?? mdiHelpCircleOutline; }
 
+const SMOOTHING_MS = 2 * 60_000;
+const MIN_POWER = 20;
+const MAX_HOURS = 48;
+/** Averages battery power, because a remaining time from raw readings would jump constantly. */
+class BatteryPowerAverage {
+    constructor() {
+        this.value = null;
+        this.time = 0;
+    }
+    reset() { this.value = null; }
+    /** Positive while discharging. */
+    update(net, now) {
+        if (net === null || Math.abs(net) <= 1)
+            this.value = null;
+        else if (this.value === null || Math.sign(this.value) !== Math.sign(net))
+            this.value = net;
+        else
+            this.value = net + (this.value - net) * Math.exp(-Math.max(0, now - this.time) / SMOOTHING_MS);
+        this.time = now;
+        return this.value;
+    }
+}
+/** Hours until full, or until the reserve is reached; `null` when no useful estimate exists. */
+function batteryRemaining(net, soc, capacityKwh, reserve = 0) {
+    if (net === null || soc === null || !capacityKwh || Math.abs(net) < MIN_POWER)
+        return null;
+    const charging = net < 0;
+    const percent = charging ? 100 - soc : soc - reserve;
+    const hours = percent / 100 * capacityKwh * 1000 / Math.abs(net);
+    return hours > 0 && hours <= MAX_HOURS ? { charging, hours } : null;
+}
+/** Rounded to five minutes: finer steps would suggest a precision the estimate does not have. */
+function formatDuration(hours) {
+    const minutes = Math.max(5, Math.round(hours * 12) * 5);
+    const h = Math.floor(minutes / 60), min = minutes % 60;
+    return [h ? `${h} h` : '', min ? `${min} min` : ''].filter(Boolean).join(' ');
+}
+
+const ENERGY_KEYS = ['solar', 'grid_import', 'grid_export', 'battery_charge', 'battery_discharge'];
+const energyIds = (config, key) => [config?.[key] ?? []].flat().filter(Boolean);
+const allEnergyIds = (config) => [...new Set(ENERGY_KEYS.flatMap(key => energyIds(config, key)))];
+function energyToday(config, changes) {
+    const values = {};
+    for (const key of ENERGY_KEYS) {
+        const parts = energyIds(config.energy, key).map(id => changes[id]);
+        values[key] = parts.length && parts.every(part => typeof part === 'number') ? Math.max(0, parts.reduce((sum, part) => sum + part, 0)) : null;
+    }
+    const has = (key) => energyIds(config.energy, key).length > 0;
+    const solar = Boolean(config.solar_entity), grid = isFlowConfigured(config.grid), battery = isFlowConfigured(config.battery);
+    // Every flow shown as live power needs its meter, and so does the opposite direction
+    // of a configured one, or the home total would be wrong.
+    const required = {
+        solar, grid_import: grid || has('grid_export'),
+        battery_charge: battery || has('battery_discharge'), battery_discharge: battery || has('battery_charge'),
+        grid_export: Boolean(config.grid?.export_entity) || (Boolean(config.grid?.entity) && (solar || battery)),
+    };
+    const missing = ENERGY_KEYS.filter(key => required[key] && !has(key));
+    const complete = !missing.length && ENERGY_KEYS.every(key => !has(key) || values[key] !== null);
+    const of = (key) => values[key] ?? 0;
+    const home = complete ? Math.max(0, of('solar') + of('grid_import') + of('battery_discharge') - of('grid_export') - of('battery_charge')) : null;
+    const ratio = (part, whole) => whole > 0 ? Math.min(1, Math.max(0, part / whole)) : null;
+    return {
+        values, home, missing,
+        configured: ENERGY_KEYS.filter(has),
+        selfSufficiency: home !== null && has('grid_import') ? ratio(home - of('grid_import'), home) : null,
+        selfConsumption: values.solar !== null && values.grid_export !== null ? ratio(values.solar - values.grid_export, values.solar) : null,
+    };
+}
+const INTERVAL = 5 * 60_000;
+// Home Assistant compiles short-term statistics shortly after every full five minutes.
+const COMPILE_DELAY = 30_000;
+const RETRY = 30_000;
+/** Reads today's meter changes from the recorder while the card is on a visible page. */
+class EnergyStatistics {
+    constructor(changed) {
+        this.changed = changed;
+        this.ids = [];
+        this.connected = false;
+        this.request = 0;
+        this.loadedAt = -Infinity;
+        this.pageVisibilityChanged = () => {
+            if (!document.hidden && this.ids.length && (this.timer === undefined || Date.now() - this.loadedAt > INTERVAL))
+                void this.load();
+        };
+    }
+    connect() {
+        this.connected = true;
+        document.addEventListener('visibilitychange', this.pageVisibilityChanged);
+    }
+    disconnect() {
+        this.connected = false;
+        this.stop();
+        this.ids = [];
+        document.removeEventListener('visibilitychange', this.pageVisibilityChanged);
+    }
+    sync(hass, ids) {
+        const reconnected = this.hass?.connected === false && hass.connected !== false;
+        const sameIds = ids.length === this.ids.length && ids.every((id, i) => id === this.ids[i]);
+        this.hass = hass;
+        if (!this.connected || (sameIds && !reconnected))
+            return;
+        this.ids = ids;
+        this.stop();
+        if (ids.length)
+            void this.load();
+    }
+    stop() {
+        clearTimeout(this.timer);
+        this.timer = undefined;
+        // Answers to earlier requests no longer apply.
+        this.request++;
+    }
+    schedule(delay) {
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => { this.timer = undefined; if (!document.hidden)
+            void this.load(); }, delay);
+    }
+    async load() {
+        const { hass, ids } = this;
+        const request = ++this.request;
+        try {
+            if (!hass?.callWS)
+                return;
+            const [metadata, ...results] = await Promise.all([
+                hass.callWS({ type: 'recorder/get_statistics_metadata', statistic_ids: ids }),
+                ...ids.map(id => hass.callWS({
+                    type: 'recorder/statistic_during_period', statistic_id: id, calendar: { period: 'day' }, types: ['change'], units: { energy: 'kWh' },
+                })),
+            ]);
+            const meters = new Set(metadata.filter(item => item.has_sum).map(item => item.statistic_id));
+            if (request !== this.request)
+                return;
+            // No change means nothing was recorded today, as with inverters that are off at night.
+            this.loadedAt = Date.now();
+            this.changed(Object.fromEntries(ids.map((id, i) => [id, meters.has(id) ? results[i].change ?? 0 : undefined])));
+            this.schedule(INTERVAL - Date.now() % INTERVAL + COMPILE_DELAY);
+        }
+        catch {
+            // Offline or the recorder is still starting: keep the last values and retry.
+            if (request === this.request)
+                this.schedule(RETRY);
+        }
+    }
+}
+
 const MAX_CONSUMERS = 10;
 const KINDS = { solar: 'solar', production: 'solar', grid: 'grid', meter: 'grid', battery: 'battery', storage: 'battery' };
 const isElectric = (item) => (item.resource ?? 'electricity') === 'electricity';
@@ -683,48 +853,94 @@ function flowOf(hass, source) {
     const signed = [sensors.stat_rate, source.stat_rate].find(id => isPower(hass, id));
     return signed ? { entity: signed } : undefined;
 }
+const KWH_PER_UNIT = { Wh: .001, kWh: 1, MWh: 1000 };
+function capacityOf(hass, id) {
+    const state = id ? hass.states[id] : undefined;
+    const value = state ? Number(state.state) * (KWH_PER_UNIT[state.attributes.unit_of_measurement ?? ''] ?? NaN) : NaN;
+    return Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
+}
 function fromEnergyDashboard(hass, prefs) {
     const config = {};
     const flows = { solar: [], grid: [], battery: [] };
+    const counts = { solar: 0, grid: 0, battery: 0 };
     const charge = [];
+    const capacities = [];
+    const energy = { solar: [], grid_import: [], grid_export: [], battery_charge: [], battery_discharge: [] };
     for (const source of (prefs.sources ?? prefs.energy_sources ?? []).filter(isElectric)) {
         const kind = Object.hasOwn(KINDS, source.type) ? KINDS[source.type] : undefined;
         if (!kind)
             continue;
+        counts[kind]++;
         // Older grid entries keep their power sensors in a nested list.
         for (const part of source.power ?? [source]) {
             const flow = flowOf(hass, part);
             if (flow)
                 flows[kind].push(flow);
         }
+        // Energy adds up, so several sources are fine here. "From" and "to" refer to the grid
+        // and the battery as a whole, except for the battery's per-direction meters.
+        const [into, out] = kind === 'solar' ? ['solar'] : kind === 'grid' ? ['grid_import', 'grid_export'] : ['battery_discharge', 'battery_charge'];
+        const add = (key, ids) => { if (key)
+            for (const id of ids)
+                if (id && !energy[key].includes(id))
+                    energy[key].push(id); };
+        for (const meters of [source, ...source.flow_from ?? [], ...source.flow_to ?? []]) {
+            add(into, [meters.stat_energy_from, meters.stat_energy_to_home, meters.stat_energy_to_grid]);
+            add(out, [meters.stat_energy_to, meters.stat_energy_from_grid, meters.stat_energy_from_solar]);
+        }
+        if (kind === 'battery')
+            capacities.push(source.capacity ?? capacityOf(hass, source.entity_capacity));
         if (kind === 'battery' && source.stat_soc && hass.states[source.stat_soc])
             charge.push(source.stat_soc);
     }
-    if (flows.solar.length === 1)
+    // One power sensor for two inverters or batteries is only part of the power. Several grid
+    // entries are usual, though: tariffs have separate meters but share one power sensor.
+    const ambiguous = Object.keys(flows).filter(kind => flows[kind].length > 1 || (kind !== 'grid' && flows[kind].length === 1 && counts[kind] > 1));
+    const single = (kind) => flows[kind].length === 1 && !ambiguous.includes(kind);
+    if (single('solar'))
         config.solar_entity = flows.solar[0].entity;
-    if (flows.grid.length === 1)
+    if (single('grid'))
         config.grid = flows.grid[0];
-    if (flows.battery.length === 1)
+    if (single('battery'))
         config.battery = flows.battery[0];
-    if (charge.length === 1 && flows.battery.length < 2)
+    if (charge.length === 1 && counts.battery === 1)
         config.battery_soc_entity = charge[0];
+    if (capacities.length === 1 && capacities[0] > 0)
+        config.battery_capacity = capacities[0];
+    const meters = {};
+    for (const key of ENERGY_KEYS)
+        if (energy[key].length)
+            meters[key] = energy[key].length === 1 ? energy[key][0] : energy[key];
+    if (Object.keys(meters).length)
+        config.energy = meters;
     const consumers = [];
-    for (const device of (prefs.devices ?? prefs.device_consumption ?? []).filter(isElectric)) {
-        // Devices behind another listed meter would be counted twice.
-        if (device.included_in_stat || !isPower(hass, device.stat_rate) || consumers.some(c => c.entity === device.stat_rate))
+    const devices = (prefs.devices ?? prefs.device_consumption ?? []).filter(isElectric);
+    // Devices behind another meter with a power sensor would be counted twice.
+    const isIncluded = (device, seen = new Set()) => {
+        const parent = device.included_in_stat ? devices.find(d => d.stat_consumption === device.included_in_stat) : undefined;
+        if (!parent || seen.has(parent))
+            return false;
+        return isPower(hass, parent.stat_rate) || isIncluded(parent, seen.add(parent));
+    };
+    for (const device of devices) {
+        if (isIncluded(device) || !isPower(hass, device.stat_rate) || consumers.some(c => c.entity === device.stat_rate))
             continue;
         consumers.push(device.name ? { entity: device.stat_rate, name: device.name } : { entity: device.stat_rate });
     }
     if (consumers.length)
         config.consumers = consumers.slice(0, MAX_CONSUMERS);
-    return { config, ambiguous: Object.keys(flows).filter(kind => flows[kind].length > 1) };
+    return { config, ambiguous };
 }
-const GRID = /(^|[^a-z])(grid|netz)|netz(bezug|einspeis)|smart_?meter/;
+const GRID = /(^|[^a-z])(grid|netz(?!werk|teil|ger|stecker|schalter))|netz(bezug|einspeis)|smart_?meter/;
 const GRID_IMPORT = /import|bezug|consum|from_grid/;
 const GRID_EXPORT = /export|einspeis|feed|return|to_grid/;
 const SOLAR = /solar|photovolta|(^|[^a-z])pv([^a-z]|$)/;
+const NOT_SOLAR = /pump|verbrauch|consum|einspeis|export|lade|charg/;
 // "battery" alone would also match phones and other battery powered devices.
-const STORAGE = /speicher|powerwall|(home|house|haus|solar|pv|storage|inverter|wechselrichter)[ _]?(battery|batterie|akku)|sensor\.(battery|batterie)_/;
+const STORAGE = /speicher|powerwall|(home|house|haus|solar|pv|storage|inverter|wechselrichter)[ _]?(battery|batterie|akku)/;
+// Acceptable for power in watts, but any window contact may be called "battery_..." in %.
+const GENERIC_STORAGE = /sensor\.(battery|batterie)_/;
+const HEAT = /wasser|water|puffer|heiz|heat|boiler/;
 const DISCHARGE = /discharg|entlad/;
 const CHARGE = /charg|lade|ladung/;
 const NOT_LIVE = /forecast|prognose|today|heute|yesterday|gestern|max|peak|limit|average|mittel/;
@@ -743,16 +959,23 @@ function fromNames(hass) {
         const signed = only(list);
         return signed && !into.test(list[0].text) && !out.test(list[0].text) ? { entity: signed } : undefined;
     };
-    const storage = power.filter(s => STORAGE.test(s.text));
+    const storage = power.filter(s => (STORAGE.test(s.text) || GENERIC_STORAGE.test(s.id)) && !HEAT.test(s.text));
     const grid = power.filter(s => GRID.test(s.text) && !storage.includes(s));
+    // Some inverters call their own AC output "grid power".
+    const inverterOutput = grid.some(s => s.id.endsWith('grid_power') && s.id.replace(/grid_power$/, 'pv_power') in hass.states)
+        || power.some(s => s.id.includes('metering_power'));
     const config = {
-        solar_entity: only(power.filter(s => SOLAR.test(s.text) && !storage.includes(s) && !grid.includes(s))),
-        grid: pair(grid, GRID_IMPORT, GRID_EXPORT),
+        solar_entity: only(power.filter(s => SOLAR.test(s.text) && !NOT_SOLAR.test(s.text) && !storage.includes(s) && !grid.includes(s))),
+        grid: gridPair(),
         // Discharging supplies the home. "Discharge" also contains "charge", so test it first.
         battery: storagePair(storage),
-        battery_soc_entity: only(sensors.filter(s => STORAGE.test(s.text) && s.state.attributes.device_class === 'battery' && s.state.attributes.unit_of_measurement === '%')),
+        battery_soc_entity: only(sensors.filter(s => STORAGE.test(s.text) && !HEAT.test(s.text) && s.state.attributes.device_class === 'battery' && s.state.attributes.unit_of_measurement === '%')),
     };
     return Object.fromEntries(Object.entries(config).filter(([, value]) => value !== undefined));
+    function gridPair() {
+        const found = pair(grid, GRID_IMPORT, GRID_EXPORT);
+        return found?.entity && inverterOutput ? undefined : found;
+    }
     function storagePair(list) {
         const discharge = only(list.filter(s => DISCHARGE.test(s.text)));
         const charge = only(list.filter(s => CHARGE.test(s.text) && !DISCHARGE.test(s.text)));
@@ -783,7 +1006,7 @@ async function detectSensors(hass) {
 }
 /** Fill only what the user has not configured yet. */
 function mergeSuggestion(config, suggestion) {
-    const { solar_entity, grid, battery, battery_soc_entity, consumers } = suggestion.config;
+    const { solar_entity, grid, battery, battery_soc_entity, battery_capacity, energy, consumers } = suggestion.config;
     const next = { ...config };
     const added = [];
     if (!config.solar_entity && solar_entity) {
@@ -802,6 +1025,14 @@ function mergeSuggestion(config, suggestion) {
         next.battery_soc_entity = battery_soc_entity;
         added.push('soc');
     }
+    if (config.battery_capacity === undefined && battery_capacity) {
+        next.battery_capacity = battery_capacity;
+        added.push('capacity');
+    }
+    if (!allEnergyIds(config.energy).length && energy) {
+        next.energy = energy;
+        added.push('energy');
+    }
     if (!config.consumers?.length && consumers?.length) {
         next.consumers = consumers;
         added.push('consumers');
@@ -810,22 +1041,26 @@ function mergeSuggestion(config, suggestion) {
     return { config: next, added, ambiguous: suggestion.ambiguous.filter(kind => missing[kind]) };
 }
 
-const NUMBER_DEFAULTS = { battery_soc_low: 20, battery_soc_high: 80, animation_power_max: DEFAULT_ANIMATION_POWER_MAX };
+const NUMBER_DEFAULTS = { battery_soc_low: 20, battery_soc_high: 80, battery_capacity: undefined, battery_reserve: 0, animation_power_max: DEFAULT_ANIMATION_POWER_MAX };
 const NUMBER_KEYS = Object.keys(NUMBER_DEFAULTS);
 /** What the card does when a setting is absent; shown in the form but not written. */
-const OPTION_DEFAULTS = { layout: 'normal', show_header: true, show_sources: true, show_consumers: true, sort_by_power: false };
-const FIELD_LABELS = { solar: 'solar', grid: 'grid', battery: 'battery', soc: 'ed_soc', consumers: 'consumers' };
+const OPTION_DEFAULTS = { layout: 'normal', show_header: true, show_sources: true, show_energy: true, show_consumers: true, sort_by_power: false };
+const FIELD_LABELS = { solar: 'solar', grid: 'grid', battery: 'battery', soc: 'ed_soc', capacity: 'ed_capacity', energy: 'ed_energy', consumers: 'consumers' };
 /** Mirrors the limits in the card's setConfig, which rejects the whole configuration. */
 function numberErrors(numbers) {
-    const { battery_soc_low: low, battery_soc_high: high, animation_power_max: max } = { ...NUMBER_DEFAULTS, ...definedOnly(numbers) };
+    const value = (key) => numbers[key] ?? NUMBER_DEFAULTS[key] ?? NaN;
+    const low = value('battery_soc_low'), high = value('battery_soc_high');
     const errors = {};
     if (!(low >= 0 && high <= 100 && low < high))
         errors.battery_soc_low = errors.battery_soc_high = 'ed_error_soc';
-    if (!(max > 0))
+    if (!(value('animation_power_max') > 0))
         errors.animation_power_max = 'ed_error_animation_max';
+    if (value('battery_capacity') <= 0)
+        errors.battery_capacity = 'ed_error_capacity';
+    if (!(value('battery_reserve') >= 0 && value('battery_reserve') < 100))
+        errors.battery_reserve = 'ed_error_reserve';
     return errors;
 }
-const definedOnly = (numbers) => Object.fromEntries(Object.entries(numbers).filter(([, value]) => value !== undefined));
 class EnergyFlowEditor extends i$2 {
     constructor() {
         super(...arguments);
@@ -864,8 +1099,11 @@ class EnergyFlowEditor extends i$2 {
             added.length ? l.text('ed_detect_done', { fields: names(added) }) : ambiguous.length ? '' : l.text('ed_detect_none'),
             ambiguous.length ? l.text('ed_detect_ambiguous', { fields: names(ambiguous) }) : '',
         ].filter(Boolean).join(' ');
-        if (added.length)
-            this.updateConfig(config, true);
+        if (!added.length)
+            return;
+        // Fields already touched would otherwise hide, and later delete, detected numbers.
+        this.numbers = {};
+        this.updateConfig(config, true);
     }
     source(key) {
         const l = this.l;
@@ -882,7 +1120,26 @@ class EnergyFlowEditor extends i$2 {
       ${this.form(combined ? [this.entity('entity', l.text('ed_signed_sensor')), { name: 'invert', label: l.text('ed_invert'), selector: { boolean: {} } }] : [this.entity('import_entity', l.text(battery ? 'ed_discharge' : 'ed_import')), this.entity('export_entity', l.text(battery ? 'ed_charge' : 'ed_export'))], v, (data) => this.updateConfig({ [key]: data }))}
     </details>`;
     }
+    energy() {
+        const l = this.l;
+        const schema = ENERGY_KEYS.map(key => ({ name: key, label: l.text(`ed_energy_${key}`), selector: { entity: { multiple: true, filter: { domain: 'sensor', device_class: 'energy' } } } }));
+        const data = Object.fromEntries(ENERGY_KEYS.map(key => [key, energyIds(this.config.energy, key)]));
+        return b `<details ?open=${allEnergyIds(this.config.energy).length > 0}><summary>${l.text('ed_energy')}</summary><p>${l.text('ed_energy_hint')}</p>
+      ${this.form(schema, data, (value) => {
+            const energy = {};
+            for (const key of ENERGY_KEYS) {
+                const ids = energyIds(value, key);
+                if (ids.length)
+                    energy[key] = ids.length === 1 ? ids[0] : ids;
+            }
+            const { energy: _, ...rest } = this.config;
+            this.updateConfig(Object.keys(energy).length ? { ...rest, energy } : rest, true);
+        })}</details>`;
+    }
     editConsumer(index, patch) {
+        // The card rejects consumers without a sensor; wait until another one is chosen.
+        if ('entity' in patch && !patch.entity)
+            return;
         const consumers = [...(this.config.consumers ?? [])];
         consumers[index] = { ...consumers[index], ...patch };
         this.updateConfig({ consumers });
@@ -974,8 +1231,10 @@ class EnergyFlowEditor extends i$2 {
             this.entity('battery_soc_entity', l.text('ed_soc'), true),
             number('battery_soc_low', 'ed_soc_low', { min: 0, max: 99, step: 1 }),
             number('battery_soc_high', 'ed_soc_high', { min: 1, max: 100, step: 1 }),
+            number('battery_capacity', 'ed_capacity', { min: 0.1, max: 1000, step: 'any', unit_of_measurement: 'kWh' }),
+            number('battery_reserve', 'ed_reserve', { min: 0, max: 99, step: 1 }),
             select('layout', 'ed_layout', [['normal', 'ed_layout_normal'], ['compact', 'ed_layout_compact']]),
-            toggle('show_header', 'ed_show_header'), toggle('show_sources', 'ed_show_sources'), toggle('show_consumers', 'ed_show_consumers'),
+            toggle('show_header', 'ed_show_header'), toggle('show_sources', 'ed_show_sources'), toggle('show_energy', 'ed_show_energy'), toggle('show_consumers', 'ed_show_consumers'),
             select('animation_mode', 'ed_animation', [['auto', 'ed_animation_auto'], ['on', 'ed_animation_on'], ['off', 'ed_animation_off']]),
             number('animation_power_max', 'ed_animation_max', { min: 100, max: 1000000, step: 100, unit_of_measurement: 'W' }),
             toggle('sort_by_power', 'ed_sort'),
@@ -986,12 +1245,13 @@ class EnergyFlowEditor extends i$2 {
       <div class="detect"><button type="button" @click=${() => this.detect()}>${l.text('ed_detect')}</button><p>${l.text('ed_detect_hint')}</p>
         <p class="notice" role="status">${this.notice}</p></div>
       ${this.form(schema, data, value => this.updateGeneral(value), errors)}
+      <p>${l.text('ed_capacity_hint')}</p>
       <p>${l.text('ed_soc_hint')}</p>
       <p>${l.text('ed_animation_hint')}</p>
       <details><summary>${l.text('ed_colors')}</summary><p>${l.text('ed_colors_hint')}</p>
         ${colors.map(([key, label]) => this.sourceColor(key, l.text(label)))}
       </details>
-      ${this.source('grid')}${this.source('battery')}
+      ${this.source('grid')}${this.source('battery')}${this.energy()}
       <h3>${l.text('consumers')}</h3><p>${l.text('ed_consumers_hint')}</p>
       ${(this.config.consumers ?? []).map((device, index) => b `<div class="consumer">
         ${this.form([this.entity('entity', l.text('ed_consumer_sensor')), { name: 'name', label: l.text('ed_consumer_name'), selector: { text: {} } }, { name: 'icon', label: l.text('ed_consumer_icon'), selector: { icon: {} } }], device, data => this.editConsumer(index, data))}
@@ -1031,10 +1291,14 @@ class EnergyFlowCard extends i$2 {
         super(...arguments);
         this.balanceGrace = new BalanceGracePeriod();
         this.flowAnimator = new FlowAnimator();
+        this.energyChanges = {};
+        this.energyStatistics = new EnergyStatistics(changes => { this.energyChanges = changes; });
+        this.batteryPower = new BatteryPowerAverage();
+        this.averageBatteryPower = null;
         this.diagramScale = 1;
         this.observedWidth = -1;
     }
-    static { this.properties = { hass: { attribute: false }, config: { state: true }, diagramScale: { state: true } }; }
+    static { this.properties = { hass: { attribute: false }, config: { state: true }, diagramScale: { state: true }, energyChanges: { state: true } }; }
     get l() { return localizer(this.hass); }
     updateDiagramScale() {
         const width = this.diagram?.getBoundingClientRect().width;
@@ -1058,6 +1322,7 @@ class EnergyFlowCard extends i$2 {
         this.renderedHass = undefined;
         super.connectedCallback();
         this.flowAnimator.connect();
+        this.energyStatistics.connect();
         if (typeof ResizeObserver !== 'undefined') {
             this.resizeObserver = new ResizeObserver(entries => {
                 const width = entries[0]?.contentRect.width;
@@ -1075,6 +1340,8 @@ class EnergyFlowCard extends i$2 {
         this.clearBalanceTimer();
         this.balanceGrace.reset();
         this.flowAnimator.disconnect();
+        this.energyStatistics.disconnect();
+        this.batteryPower.reset();
         this.resizeObserver?.disconnect();
         this.resizeObserver = undefined;
         this.diagram = undefined;
@@ -1095,6 +1362,9 @@ class EnergyFlowCard extends i$2 {
         if (!this.hass || !this.config)
             return;
         this.reading = this.balanceGrace.update(calculate(this.hass, this.config), Date.now());
+        const { battery } = this.reading;
+        this.averageBatteryPower = this.batteryPower.update(battery ? battery.incoming - battery.outgoing : null, Date.now());
+        this.energyStatistics.sync(this.hass, this.config.show_energy === false ? [] : allEnergyIds(this.config.energy));
         if (this.reading.recheckIn > 0 && this.isConnected) {
             this.balanceTimer = setTimeout(() => {
                 this.balanceTimer = undefined;
@@ -1140,6 +1410,10 @@ class EnergyFlowCard extends i$2 {
         const low = config.battery_soc_low ?? 20, high = config.battery_soc_high ?? 80;
         if (!Number.isFinite(low) || !Number.isFinite(high) || low < 0 || high > 100 || low >= high)
             throw new Error('Battery thresholds require 0 <= low < high <= 100');
+        if (config.battery_capacity !== undefined && !(Number.isFinite(config.battery_capacity) && config.battery_capacity > 0))
+            throw new Error('Battery capacity must be a positive number in kWh');
+        if (config.battery_reserve !== undefined && !(config.battery_reserve >= 0 && config.battery_reserve < 100))
+            throw new Error('Battery reserve must be from 0 to 99 percent');
         for (const [key, value] of Object.entries(config.colors ?? {})) {
             if (!(Object.hasOwn(DEFAULT_COLORS, key)) || (value && !isHexColor(value)))
                 throw new Error('Colors must be hex codes such as #33AABB');
@@ -1155,6 +1429,7 @@ class EnergyFlowCard extends i$2 {
         }
         this.clearBalanceTimer();
         this.balanceGrace.reset();
+        this.batteryPower.reset();
         this.config = { ...config, consumers: config.consumers ?? [] };
     }
     /** Estimated height in units of 50 px for masonry dashboards. */
@@ -1162,6 +1437,7 @@ class EnergyFlowCard extends i$2 {
         const c = this.config;
         const compact = c?.layout === 'compact';
         return (c?.show_header === false ? 0 : 1) + (compact ? 7 : 9) + (c?.show_sources === false ? 0 : 2)
+            + (c?.show_energy === false || !allEnergyIds(c?.energy).length ? 0 : 3)
             + (c?.show_consumers === false ? 0 : 2 + (c?.consumers?.length ?? 0));
     }
     /** Sections dashboards; fewer than 9 of 12 columns would clip the diagram. */
@@ -1218,7 +1494,7 @@ class EnergyFlowCard extends i$2 {
         const labelY = labelAbove ? -(outerRadius + 12 * this.diagramScale) : outerRadius + 17 * this.diagramScale;
         return w `<g transform=${`translate(${x},${y})`} class=${`flow-node ${options.home ? 'home-node' : ''} ${options.batteryStatus ? `battery-${options.batteryStatus}` : ''} ${options.batteryLevel ? `battery-soc-${options.batteryLevel}` : ''} ${options.entity ? 'interactive' : ''}`}
       role=${options.entity ? 'button' : A} tabindex=${options.entity ? '0' : A}
-      aria-label=${`${label}: ${value}${sub ? `, ${sub}` : ''}${options.statusLabel ? `, ${options.statusLabel}` : ''}${options.entity ? `. ${this.l.text('open_details')}` : ''}`}
+      aria-label=${`${label}: ${value}${sub ? `, ${sub}` : ''}${options.statusLabel ? `, ${options.statusLabel}` : ''}${options.statusDetail ? `, ${options.statusDetail}` : ''}${options.entity ? `. ${this.l.text('open_details')}` : ''}`}
       @click=${() => this.moreInfo(options.entity)} @keydown=${(e) => {
             if (options.entity && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
@@ -1232,7 +1508,7 @@ class EnergyFlowCard extends i$2 {
       <text y=${10 * this.diagramScale} class=${`value ${power === null ? 'unavailable-value' : ''}`}>${value}</text>
       ${sub ? w `<text y=${26 * this.diagramScale} class="sub">${sub}</text>` : A}
       <text y=${labelY} class="label">${label}</text>
-      ${options.statusLabel ? w `<text y=${labelY + 17 * this.diagramScale} class="battery-status-label">${options.statusLabel}</text>` : A}
+      ${options.statusLabel ? w `<text y=${labelY + 17 * this.diagramScale} class="battery-status-label">${options.statusDetail ?? options.statusLabel}</text>` : A}
     </g>`;
     }
     render() {
@@ -1255,6 +1531,8 @@ class EnergyFlowCard extends i$2 {
         const gridNet = m.grid ? m.grid.incoming - m.grid.outgoing : null;
         const batteryNet = m.battery ? m.battery.incoming - m.battery.outgoing : null;
         const battery = batteryAppearance(soc, batteryNet);
+        const remaining = batteryRemaining(this.averageBatteryPower, soc, c$1.battery_capacity, c$1.battery_reserve);
+        const batteryTime = remaining ? l.text(remaining.charging ? 'battery_full_in' : c$1.battery_reserve ? 'battery_reserve_in' : 'battery_empty_in', { time: formatDuration(remaining.hours) }) : undefined;
         const gridEntity = c$1.grid?.entity || (gridNet !== null && gridNet < 0 ? c$1.grid?.export_entity || c$1.grid?.import_entity : c$1.grid?.import_entity || c$1.grid?.export_entity);
         const batteryEntity = c$1.battery?.entity || (batteryNet !== null && batteryNet < -1 ? c$1.battery?.export_entity || c$1.battery?.import_entity : c$1.battery?.import_entity || c$1.battery?.export_entity) || c$1.battery_soc_entity;
         return b `<ha-card class=${`${compact ? 'compact ' : ''}motion-${c$1.animation === true ? 'on' : c$1.animation === false ? 'off' : 'auto'}`}>
@@ -1272,7 +1550,7 @@ class EnergyFlowCard extends i$2 {
         ${solarPresent ? this.node(260, SOLAR_Y, 'mdi:solar-power-variant', l.text('solar'), m.solar, 'var(--ef-solar)', l.text('production'), true, { entity: c$1.solar_entity }) : A}
         ${gridPresent ? this.node(100, CENTER_Y, 'mdi:transmission-tower', l.text('grid'), gridNet === null ? null : Math.abs(gridNet), 'var(--ef-grid)', l.text(gridNet === null ? 'unavailable' : gridNet < 0 ? 'exporting' : gridNet > 0 ? 'importing' : 'idle'), false, { entity: gridEntity }) : A}
         ${this.node(420, CENTER_Y, 'mdi:home-lightning-bolt-outline', l.text('home'), m.home, 'var(--ef-home)', l.text(m.updating ? 'status_updating' : 'calculated'), false, { home: true, ring: m.sources, homePower: m.home })}
-        ${batteryPresent ? this.node(260, BATTERY_Y, battery.icon, l.text('battery'), batteryNet === null ? null : Math.abs(batteryNet), 'var(--ef-battery)', soc !== null ? l.percent(soc) : c$1.battery_soc_entity ? l.text('soc_missing') : undefined, false, { entity: batteryEntity, batteryStatus: battery.status, batteryLevel: batterySocBand(soc, c$1.battery_soc_low, c$1.battery_soc_high), statusLabel: l.text(battery.status) }) : A}
+        ${batteryPresent ? this.node(260, BATTERY_Y, battery.icon, l.text('battery'), batteryNet === null ? null : Math.abs(batteryNet), 'var(--ef-battery)', soc !== null ? l.percent(soc) : c$1.battery_soc_entity ? l.text('soc_missing') : undefined, false, { entity: batteryEntity, batteryStatus: battery.status, batteryLevel: batterySocBand(soc, c$1.battery_soc_low, c$1.battery_soc_high), statusLabel: l.text(battery.status), statusDetail: batteryTime }) : A}
       </svg>
       ${c$1.show_sources === false ? A : b `<section class="mix" aria-label=${l.text('sources_label')}>
         <div class="section-title">${l.text('sources_title')} <span>${l.text(m.updating ? 'status_updating' : 'sources_mix')}</span></div>
@@ -1280,6 +1558,7 @@ class EnergyFlowCard extends i$2 {
         <div class="legend">${m.sources.map(s => b `<span><i style=${`background:${s.color}`}></i>${l.text(s.key)} <b>${formatPower(s.power, l)}</b></span>`)}</div>
         ${m.updating ? b `<p class="hint" role="status">${updatingHint}</p>` : compact ? A : b `<p class="hint">${l.text('sources_hint')}</p>`}
       </section>`}
+      ${c$1.show_energy === false ? A : this.today()}
       ${c$1.show_consumers === false ? A : b `<section class="consumers">
         <div class="section-title">${l.text('consumers')} <span>${l.count('device', m.consumers.length)}</span></div>
         ${c(m.consumers, device => device.entity, device => this.consumer(device.name || String(this.hass.states[device.entity]?.attributes.friendly_name || device.entity), device.power, m.home, { entity: device.entity, icon: device.icon, offline: device.unavailable, color: device.color }))}
@@ -1288,6 +1567,36 @@ class EnergyFlowCard extends i$2 {
       ${m.mismatch ? b `<p class="warning" role="status">${l.text('warning_mismatch')}</p>` : A}
       ${m.home === null && !m.updating ? b `<p class="warning" role="status">${l.text('warning_unavailable')}</p>` : A}
     </ha-card>`;
+    }
+    today() {
+        const ids = allEnergyIds(this.config.energy);
+        if (!ids.length)
+            return A;
+        const l = this.l;
+        const day = energyToday(this.config, this.energyChanges);
+        const energy = (value) => value === null ? '—' : `${l.number(value, value < 100 ? 1 : 0)} kWh`;
+        const colors = { solar: 'solar', grid_import: 'grid', grid_export: 'grid', battery_charge: 'battery', battery_discharge: 'battery' };
+        const tile = (label, value, color, entity) => {
+            const contents = b `<span class="tile-label"><i style=${`background:var(--ef-${color})`}></i>${label}</span><strong>${energy(value)}</strong>`;
+            return entity && this.hass.states[entity] ? b `<button class="tile interactive" type="button" @click=${() => this.moreInfo(entity)}>${contents}</button>` : b `<div class="tile">${contents}</div>`;
+        };
+        const meter = (label, value, color) => b `<div class="meter" role="img" aria-label=${`${label}: ${l.percent(value * 100)}`}>
+      <span class="row"><span>${label}</span><strong>${l.percent(value * 100)}</strong></span>
+      <span class="track"><span style=${`transform:scaleX(${value});background:var(--ef-${color})`}></span></span></div>`;
+        const withoutStatistics = ids.filter(id => id in this.energyChanges && this.energyChanges[id] === undefined);
+        return b `<section class="today" aria-label=${l.text('today_label')}>
+      <div class="section-title">${l.text('today')} <span>${l.text('today_hint')}</span></div>
+      <div class="tiles">
+        ${day.missing.length ? A : tile(l.text('today_home'), day.home, 'home')}
+        ${day.configured.map(key => tile(l.text(`today_${key}`), day.values[key], colors[key], energyIds(this.config.energy, key)[0]))}
+      </div>
+      ${day.selfSufficiency === null && day.selfConsumption === null ? A : b `<div class="meters">
+        ${day.selfSufficiency === null ? A : meter(l.text('self_sufficiency'), day.selfSufficiency, 'home')}
+        ${day.selfConsumption === null ? A : meter(l.text('self_consumption'), day.selfConsumption, 'solar')}
+      </div>`}
+      ${day.missing.length ? b `<p class="hint">${l.text('today_missing', { fields: day.missing.map(key => l.text(`ed_energy_${key}`)).join(', ') })}</p>` : A}
+      ${withoutStatistics.length ? b `<p class="hint">${l.text('today_no_statistics', { sensors: withoutStatistics.join(', ') })}</p>` : A}
+    </section>`;
     }
     consumer(name, power, home, options = {}) {
         const share = power !== null && home !== null && home > 0 ? Math.max(0, power) / home * 100 : null;
@@ -1336,6 +1645,12 @@ class EnergyFlowCard extends i$2 {
     .row strong { white-space:nowrap;font-size:16px;font-weight:650;font-variant-numeric:tabular-nums; }.row small { min-width:40px;white-space:nowrap;text-align:right;color:var(--secondary-text-color);font-size:12px;font-variant-numeric:tabular-nums; }
     .offline-badge { border:1px solid var(--divider-color,#555);border-radius:5px;padding:2px 5px;font-size:12px;line-height:1.2;color:var(--secondary-text-color);font-weight:400; }
     .track { flex:1;height:4px;border-radius:4px;background:var(--divider-color,#333);margin-top:6px;overflow:hidden; }.track span { display:block;width:100%;height:100%;background:var(--consumer-color,var(--ef-consumers));border-radius:4px;transform-origin:left center;transition:transform .4s cubic-bezier(.22,.61,.36,1); }
+    .today { border-top:1px solid var(--divider-color,#333);padding-top:20px; }
+    .tiles { display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px; }
+    .tile { box-sizing:border-box;min-width:0;display:flex;flex-direction:column;gap:4px;padding:10px;border:0;border-radius:10px;background:var(--secondary-background-color,rgba(127,127,127,.08));color:inherit;font:inherit;text-align:left; }
+    .tile-label { display:flex;align-items:center;gap:6px;font-size:12px;color:var(--secondary-text-color); }.tile-label i { flex:none;width:6px;height:6px;border-radius:50%; }
+    .tile strong { font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap; }button.tile:focus-visible { outline:2px solid var(--primary-color,#68b7ff);outline-offset:2px; }
+    .meters { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px 20px;margin-top:14px; }.meter .row { font-size:13px; }.meter .row strong { font-size:14px; }.meter .track { display:block; }
     .warning { margin:0;padding:0 24px 20px;font-size:12px;color:var(--warning-color,#e7ac55);line-height:1.5; }.empty { padding:24px;line-height:1.6; }
     .motion-off .track span,.motion-off .mix-bar div { transition:none; }
     @media (prefers-reduced-motion:reduce) { .motion-auto .track span,.motion-auto .mix-bar div { transition:none; } }
@@ -1343,7 +1658,7 @@ class EnergyFlowCard extends i$2 {
     .compact header { padding:14px 16px 0; }.compact .eyebrow { display:none; }.compact h2 { margin:0;font-size:17px; }
     .compact .diagram { max-width:400px;margin:4px auto 10px; }
     .compact section { padding:0 16px 12px; }.compact .section-title { font-size:13px;margin-bottom:8px; }.compact .legend { margin-top:8px;gap:4px 12px; }
-    .compact .consumers { padding-top:12px; }.compact .consumer { min-height:38px;margin:0;padding:5px 0;gap:10px; }.compact .consumer-icon { flex-basis:26px;height:26px;--mdc-icon-size:18px; }
+    .compact .consumers,.compact .today { padding-top:12px; }.compact .tile { padding:7px 9px;gap:2px; }.compact .tile strong { font-size:14px; }.compact .meters { margin-top:10px; }.compact .consumer { min-height:38px;margin:0;padding:5px 0;gap:10px; }.compact .consumer-icon { flex-basis:26px;height:26px;--mdc-icon-size:18px; }
     .compact .row strong { font-size:14px; }.compact .track { height:3px;margin-top:3px; }.compact .warning { padding:0 16px 12px; }
     @media (max-width:360px) { header { padding:18px 16px 0; } section,.warning { padding-left:16px;padding-right:16px; }.legend { gap:8px; } }
   `; }

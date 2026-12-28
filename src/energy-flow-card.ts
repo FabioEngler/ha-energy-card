@@ -8,6 +8,8 @@ import { FlowAnimator, FLOW_GEOMETRY, type FlowId } from './flow-animator';
 import { DEFAULT_ANIMATION_POWER_MAX, MAX_PARTICLES, powerEnvelope } from './motion';
 import { nodeIconPath } from './icons';
 import { localizer, type Localizer } from './i18n';
+import { BatteryPowerAverage, batteryRemaining, formatDuration } from './battery-time';
+import { allEnergyIds, energyIds, energyToday, EnergyStatistics, type Changes, type EnergyKey } from './energy';
 import { detectSensors, mergeSuggestion } from './detect';
 import './editor';
 
@@ -25,18 +27,24 @@ interface NodeOptions {
   batteryStatus?: string;
   batteryLevel?: string;
   statusLabel?: string;
+  /** Replaces the visible status label; both are announced. */
+  statusDetail?: string;
   ring?: ReturnType<typeof calculate>['sources'];
   homePower?: number | null;
 }
 
 class EnergyFlowCard extends LitElement {
-  static properties = { hass: { attribute: false }, config: { state: true }, diagramScale: { state: true } };
+  static properties = { hass: { attribute: false }, config: { state: true }, diagramScale: { state: true }, energyChanges: { state: true } };
   declare hass: Hass;
   declare config: CardConfig;
   private balanceGrace = new BalanceGracePeriod();
   private reading?: ReturnType<BalanceGracePeriod['update']>;
   private balanceTimer?: ReturnType<typeof setTimeout>;
   private flowAnimator = new FlowAnimator();
+  private energyChanges: Changes = {};
+  private energyStatistics = new EnergyStatistics(changes => { this.energyChanges = changes; });
+  private batteryPower = new BatteryPowerAverage();
+  private averageBatteryPower: number | null = null;
   private renderedHass?: Hass;
   private get l(): Localizer { return localizer(this.hass); }
   private diagramScale = 1;
@@ -63,6 +71,7 @@ class EnergyFlowCard extends LitElement {
     this.renderedHass = undefined;
     super.connectedCallback();
     this.flowAnimator.connect();
+    this.energyStatistics.connect();
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(entries => {
         const width = entries[0]?.contentRect.width;
@@ -80,6 +89,8 @@ class EnergyFlowCard extends LitElement {
     this.clearBalanceTimer();
     this.balanceGrace.reset();
     this.flowAnimator.disconnect();
+    this.energyStatistics.disconnect();
+    this.batteryPower.reset();
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
     this.diagram = undefined;
@@ -98,6 +109,9 @@ class EnergyFlowCard extends LitElement {
     this.clearBalanceTimer();
     if (!this.hass || !this.config) return;
     this.reading = this.balanceGrace.update(calculate(this.hass, this.config), Date.now());
+    const { battery } = this.reading;
+    this.averageBatteryPower = this.batteryPower.update(battery ? battery.incoming - battery.outgoing : null, Date.now());
+    this.energyStatistics.sync(this.hass, this.config.show_energy === false ? [] : allEnergyIds(this.config.energy));
     if (this.reading.recheckIn > 0 && this.isConnected) {
       this.balanceTimer = setTimeout(() => {
         this.balanceTimer = undefined;
@@ -136,6 +150,8 @@ class EnergyFlowCard extends LitElement {
     if (config.animation_power_max !== undefined && (!Number.isFinite(config.animation_power_max) || config.animation_power_max <= 0)) throw new Error('Animation power limit must be a positive number in watts');
     const low=config.battery_soc_low ?? 20, high=config.battery_soc_high ?? 80;
     if(!Number.isFinite(low) || !Number.isFinite(high) || low<0 || high>100 || low>=high) throw new Error('Battery thresholds require 0 <= low < high <= 100');
+    if (config.battery_capacity !== undefined && !(Number.isFinite(config.battery_capacity) && config.battery_capacity > 0)) throw new Error('Battery capacity must be a positive number in kWh');
+    if (config.battery_reserve !== undefined && !(config.battery_reserve >= 0 && config.battery_reserve < 100)) throw new Error('Battery reserve must be from 0 to 99 percent');
     for (const [key,value] of Object.entries(config.colors ?? {})) {
       if (!(Object.hasOwn(DEFAULT_COLORS,key)) || (value && !isHexColor(value))) throw new Error('Colors must be hex codes such as #33AABB');
     }
@@ -147,6 +163,7 @@ class EnergyFlowCard extends LitElement {
     }
     this.clearBalanceTimer();
     this.balanceGrace.reset();
+    this.batteryPower.reset();
     this.config = { ...config, consumers: config.consumers ?? [] };
   }
   /** Estimated height in units of 50 px for masonry dashboards. */
@@ -154,6 +171,7 @@ class EnergyFlowCard extends LitElement {
     const c = this.config;
     const compact = c?.layout === 'compact';
     return (c?.show_header === false ? 0 : 1) + (compact ? 7 : 9) + (c?.show_sources === false ? 0 : 2)
+      + (c?.show_energy === false || !allEnergyIds(c?.energy).length ? 0 : 3)
       + (c?.show_consumers === false ? 0 : 2 + (c?.consumers?.length ?? 0));
   }
   /** Sections dashboards; fewer than 9 of 12 columns would clip the diagram. */
@@ -209,7 +227,7 @@ class EnergyFlowCard extends LitElement {
     const labelY = labelAbove ? -(outerRadius + 12 * this.diagramScale) : outerRadius + 17 * this.diagramScale;
     return svg`<g transform=${`translate(${x},${y})`} class=${`flow-node ${options.home ? 'home-node' : ''} ${options.batteryStatus ? `battery-${options.batteryStatus}` : ''} ${options.batteryLevel ? `battery-soc-${options.batteryLevel}` : ''} ${options.entity ? 'interactive' : ''}`}
       role=${options.entity ? 'button' : nothing} tabindex=${options.entity ? '0' : nothing}
-      aria-label=${`${label}: ${value}${sub ? `, ${sub}` : ''}${options.statusLabel ? `, ${options.statusLabel}` : ''}${options.entity ? `. ${this.l.text('open_details')}` : ''}`}
+      aria-label=${`${label}: ${value}${sub ? `, ${sub}` : ''}${options.statusLabel ? `, ${options.statusLabel}` : ''}${options.statusDetail ? `, ${options.statusDetail}` : ''}${options.entity ? `. ${this.l.text('open_details')}` : ''}`}
       @click=${() => this.moreInfo(options.entity)} @keydown=${(e: KeyboardEvent) => {
         if (options.entity && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.moreInfo(options.entity); }
       }}>
@@ -220,7 +238,7 @@ class EnergyFlowCard extends LitElement {
       <text y=${10 * this.diagramScale} class=${`value ${power === null ? 'unavailable-value' : ''}`}>${value}</text>
       ${sub ? svg`<text y=${26 * this.diagramScale} class="sub">${sub}</text>` : nothing}
       <text y=${labelY} class="label">${label}</text>
-      ${options.statusLabel ? svg`<text y=${labelY + 17 * this.diagramScale} class="battery-status-label">${options.statusLabel}</text>` : nothing}
+      ${options.statusLabel ? svg`<text y=${labelY + 17 * this.diagramScale} class="battery-status-label">${options.statusDetail ?? options.statusLabel}</text>` : nothing}
     </g>`;
   }
   render() {
@@ -241,6 +259,8 @@ class EnergyFlowCard extends LitElement {
     const gridNet = m.grid ? m.grid.incoming - m.grid.outgoing : null;
     const batteryNet = m.battery ? m.battery.incoming - m.battery.outgoing : null;
     const battery = batteryAppearance(soc, batteryNet);
+    const remaining = batteryRemaining(this.averageBatteryPower, soc, c.battery_capacity, c.battery_reserve);
+    const batteryTime = remaining ? l.text(remaining.charging ? 'battery_full_in' : c.battery_reserve ? 'battery_reserve_in' : 'battery_empty_in', { time: formatDuration(remaining.hours) }) : undefined;
     const gridEntity = c.grid?.entity || (gridNet !== null && gridNet < 0 ? c.grid?.export_entity || c.grid?.import_entity : c.grid?.import_entity || c.grid?.export_entity);
     const batteryEntity = c.battery?.entity || (batteryNet !== null && batteryNet < -1 ? c.battery?.export_entity || c.battery?.import_entity : c.battery?.import_entity || c.battery?.export_entity) || c.battery_soc_entity;
     return html`<ha-card class=${`${compact ? 'compact ' : ''}motion-${c.animation === true ? 'on' : c.animation === false ? 'off' : 'auto'}`}>
@@ -258,7 +278,7 @@ class EnergyFlowCard extends LitElement {
         ${solarPresent ? this.node(260, SOLAR_Y, 'mdi:solar-power-variant', l.text('solar'), m.solar, 'var(--ef-solar)', l.text('production'), true, { entity: c.solar_entity }) : nothing}
         ${gridPresent ? this.node(100, CENTER_Y, 'mdi:transmission-tower', l.text('grid'), gridNet === null ? null : Math.abs(gridNet), 'var(--ef-grid)', l.text(gridNet === null ? 'unavailable' : gridNet < 0 ? 'exporting' : gridNet > 0 ? 'importing' : 'idle'), false, { entity: gridEntity }) : nothing}
         ${this.node(420, CENTER_Y, 'mdi:home-lightning-bolt-outline', l.text('home'), m.home, 'var(--ef-home)', l.text(m.updating ? 'status_updating' : 'calculated'), false, { home: true, ring: m.sources, homePower: m.home })}
-        ${batteryPresent ? this.node(260, BATTERY_Y, battery.icon, l.text('battery'), batteryNet === null ? null : Math.abs(batteryNet), 'var(--ef-battery)', soc !== null ? l.percent(soc) : c.battery_soc_entity ? l.text('soc_missing') : undefined, false, { entity: batteryEntity, batteryStatus: battery.status, batteryLevel: batterySocBand(soc,c.battery_soc_low,c.battery_soc_high), statusLabel: l.text(battery.status) }) : nothing}
+        ${batteryPresent ? this.node(260, BATTERY_Y, battery.icon, l.text('battery'), batteryNet === null ? null : Math.abs(batteryNet), 'var(--ef-battery)', soc !== null ? l.percent(soc) : c.battery_soc_entity ? l.text('soc_missing') : undefined, false, { entity: batteryEntity, batteryStatus: battery.status, batteryLevel: batterySocBand(soc,c.battery_soc_low,c.battery_soc_high), statusLabel: l.text(battery.status), statusDetail: batteryTime }) : nothing}
       </svg>
       ${c.show_sources === false ? nothing : html`<section class="mix" aria-label=${l.text('sources_label')}>
         <div class="section-title">${l.text('sources_title')} <span>${l.text(m.updating ? 'status_updating' : 'sources_mix')}</span></div>
@@ -266,6 +286,7 @@ class EnergyFlowCard extends LitElement {
         <div class="legend">${m.sources.map(s => html`<span><i style=${`background:${s.color}`}></i>${l.text(s.key)} <b>${formatPower(s.power, l)}</b></span>`)}</div>
         ${m.updating ? html`<p class="hint" role="status">${updatingHint}</p>` : compact ? nothing : html`<p class="hint">${l.text('sources_hint')}</p>`}
       </section>`}
+      ${c.show_energy === false ? nothing : this.today()}
       ${c.show_consumers === false ? nothing : html`<section class="consumers">
         <div class="section-title">${l.text('consumers')} <span>${l.count('device', m.consumers.length)}</span></div>
         ${repeat(m.consumers, device => device.entity, device => this.consumer(device.name || String(this.hass.states[device.entity]?.attributes.friendly_name || device.entity), device.power, m.home, { entity: device.entity, icon: device.icon, offline: device.unavailable, color: device.color }))}
@@ -274,6 +295,35 @@ class EnergyFlowCard extends LitElement {
       ${m.mismatch ? html`<p class="warning" role="status">${l.text('warning_mismatch')}</p>` : nothing}
       ${m.home === null && !m.updating ? html`<p class="warning" role="status">${l.text('warning_unavailable')}</p>` : nothing}
     </ha-card>`;
+  }
+  private today() {
+    const ids = allEnergyIds(this.config.energy);
+    if (!ids.length) return nothing;
+    const l = this.l;
+    const day = energyToday(this.config, this.energyChanges);
+    const energy = (value: number | null) => value === null ? '—' : `${l.number(value, value < 100 ? 1 : 0)} kWh`;
+    const colors: Record<EnergyKey, string> = { solar: 'solar', grid_import: 'grid', grid_export: 'grid', battery_charge: 'battery', battery_discharge: 'battery' };
+    const tile = (label: string, value: number | null, color: string, entity?: string) => {
+      const contents = html`<span class="tile-label"><i style=${`background:var(--ef-${color})`}></i>${label}</span><strong>${energy(value)}</strong>`;
+      return entity && this.hass.states[entity] ? html`<button class="tile interactive" type="button" @click=${() => this.moreInfo(entity)}>${contents}</button>` : html`<div class="tile">${contents}</div>`;
+    };
+    const meter = (label: string, value: number, color: string) => html`<div class="meter" role="img" aria-label=${`${label}: ${l.percent(value * 100)}`}>
+      <span class="row"><span>${label}</span><strong>${l.percent(value * 100)}</strong></span>
+      <span class="track"><span style=${`transform:scaleX(${value});background:var(--ef-${color})`}></span></span></div>`;
+    const withoutStatistics = ids.filter(id => id in this.energyChanges && this.energyChanges[id] === undefined);
+    return html`<section class="today" aria-label=${l.text('today_label')}>
+      <div class="section-title">${l.text('today')} <span>${l.text('today_hint')}</span></div>
+      <div class="tiles">
+        ${day.missing.length ? nothing : tile(l.text('today_home'), day.home, 'home')}
+        ${day.configured.map(key => tile(l.text(`today_${key}`), day.values[key], colors[key], energyIds(this.config.energy, key)[0]))}
+      </div>
+      ${day.selfSufficiency === null && day.selfConsumption === null ? nothing : html`<div class="meters">
+        ${day.selfSufficiency === null ? nothing : meter(l.text('self_sufficiency'), day.selfSufficiency, 'home')}
+        ${day.selfConsumption === null ? nothing : meter(l.text('self_consumption'), day.selfConsumption, 'solar')}
+      </div>`}
+      ${day.missing.length ? html`<p class="hint">${l.text('today_missing', { fields: day.missing.map(key => l.text(`ed_energy_${key}`)).join(', ') })}</p>` : nothing}
+      ${withoutStatistics.length ? html`<p class="hint">${l.text('today_no_statistics', { sensors: withoutStatistics.join(', ') })}</p>` : nothing}
+    </section>`;
   }
   private consumer(name: string, power: number | null, home: number | null, options: { entity?: string; icon?: string; offline?: boolean; color?: string } = {}) {
     const share = power !== null && home !== null && home > 0 ? Math.max(0, power) / home * 100 : null;
@@ -322,6 +372,12 @@ class EnergyFlowCard extends LitElement {
     .row strong { white-space:nowrap;font-size:16px;font-weight:650;font-variant-numeric:tabular-nums; }.row small { min-width:40px;white-space:nowrap;text-align:right;color:var(--secondary-text-color);font-size:12px;font-variant-numeric:tabular-nums; }
     .offline-badge { border:1px solid var(--divider-color,#555);border-radius:5px;padding:2px 5px;font-size:12px;line-height:1.2;color:var(--secondary-text-color);font-weight:400; }
     .track { flex:1;height:4px;border-radius:4px;background:var(--divider-color,#333);margin-top:6px;overflow:hidden; }.track span { display:block;width:100%;height:100%;background:var(--consumer-color,var(--ef-consumers));border-radius:4px;transform-origin:left center;transition:transform .4s cubic-bezier(.22,.61,.36,1); }
+    .today { border-top:1px solid var(--divider-color,#333);padding-top:20px; }
+    .tiles { display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px; }
+    .tile { box-sizing:border-box;min-width:0;display:flex;flex-direction:column;gap:4px;padding:10px;border:0;border-radius:10px;background:var(--secondary-background-color,rgba(127,127,127,.08));color:inherit;font:inherit;text-align:left; }
+    .tile-label { display:flex;align-items:center;gap:6px;font-size:12px;color:var(--secondary-text-color); }.tile-label i { flex:none;width:6px;height:6px;border-radius:50%; }
+    .tile strong { font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap; }button.tile:focus-visible { outline:2px solid var(--primary-color,#68b7ff);outline-offset:2px; }
+    .meters { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px 20px;margin-top:14px; }.meter .row { font-size:13px; }.meter .row strong { font-size:14px; }.meter .track { display:block; }
     .warning { margin:0;padding:0 24px 20px;font-size:12px;color:var(--warning-color,#e7ac55);line-height:1.5; }.empty { padding:24px;line-height:1.6; }
     .motion-off .track span,.motion-off .mix-bar div { transition:none; }
     @media (prefers-reduced-motion:reduce) { .motion-auto .track span,.motion-auto .mix-bar div { transition:none; } }
@@ -329,7 +385,7 @@ class EnergyFlowCard extends LitElement {
     .compact header { padding:14px 16px 0; }.compact .eyebrow { display:none; }.compact h2 { margin:0;font-size:17px; }
     .compact .diagram { max-width:400px;margin:4px auto 10px; }
     .compact section { padding:0 16px 12px; }.compact .section-title { font-size:13px;margin-bottom:8px; }.compact .legend { margin-top:8px;gap:4px 12px; }
-    .compact .consumers { padding-top:12px; }.compact .consumer { min-height:38px;margin:0;padding:5px 0;gap:10px; }.compact .consumer-icon { flex-basis:26px;height:26px;--mdc-icon-size:18px; }
+    .compact .consumers,.compact .today { padding-top:12px; }.compact .tile { padding:7px 9px;gap:2px; }.compact .tile strong { font-size:14px; }.compact .meters { margin-top:10px; }.compact .consumer { min-height:38px;margin:0;padding:5px 0;gap:10px; }.compact .consumer-icon { flex-basis:26px;height:26px;--mdc-icon-size:18px; }
     .compact .row strong { font-size:14px; }.compact .track { height:3px;margin-top:3px; }.compact .warning { padding:0 16px 12px; }
     @media (max-width:360px) { header { padding:18px 16px 0; } section,.warning { padding-left:16px;padding-right:16px; }.legend { gap:8px; } }
   `;

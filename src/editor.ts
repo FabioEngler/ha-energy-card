@@ -4,26 +4,29 @@ import type { CardConfig, Consumer, Hass, FlowConfig } from './power';
 import { DEFAULT_ANIMATION_POWER_MAX } from './motion';
 import { POWER_UNITS } from './power';
 import { localizer, type Localizer, type TextKey } from './i18n';
+import { allEnergyIds, ENERGY_KEYS, energyIds, type EnergyConfig } from './energy';
 import { detectSensors, mergeSuggestion, type Field } from './detect';
 
-const NUMBER_DEFAULTS = { battery_soc_low:20, battery_soc_high:80, animation_power_max:DEFAULT_ANIMATION_POWER_MAX };
-type NumberKey = keyof typeof NUMBER_DEFAULTS;
+type NumberKey = 'battery_soc_low' | 'battery_soc_high' | 'battery_capacity' | 'battery_reserve' | 'animation_power_max';
+const NUMBER_DEFAULTS: Record<NumberKey, number | undefined> = { battery_soc_low:20, battery_soc_high:80, battery_capacity:undefined, battery_reserve:0, animation_power_max:DEFAULT_ANIMATION_POWER_MAX };
 type Numbers = Partial<Record<NumberKey, number>>;
 const NUMBER_KEYS = Object.keys(NUMBER_DEFAULTS) as NumberKey[];
 
 /** What the card does when a setting is absent; shown in the form but not written. */
-const OPTION_DEFAULTS = { layout:'normal', show_header:true, show_sources:true, show_consumers:true, sort_by_power:false } as const;
-const FIELD_LABELS: Record<Field, TextKey> = { solar:'solar', grid:'grid', battery:'battery', soc:'ed_soc', consumers:'consumers' };
+const OPTION_DEFAULTS = { layout:'normal', show_header:true, show_sources:true, show_energy:true, show_consumers:true, sort_by_power:false } as const;
+const FIELD_LABELS: Record<Field, TextKey> = { solar:'solar', grid:'grid', battery:'battery', soc:'ed_soc', capacity:'ed_capacity', energy:'ed_energy', consumers:'consumers' };
 
 /** Mirrors the limits in the card's setConfig, which rejects the whole configuration. */
 function numberErrors(numbers: Numbers): Partial<Record<NumberKey, TextKey>> {
-  const { battery_soc_low:low, battery_soc_high:high, animation_power_max:max } = { ...NUMBER_DEFAULTS, ...definedOnly(numbers) };
+  const value = (key: NumberKey) => numbers[key] ?? NUMBER_DEFAULTS[key] ?? NaN;
+  const low = value('battery_soc_low'), high = value('battery_soc_high');
   const errors: Partial<Record<NumberKey, TextKey>> = {};
   if (!(low >= 0 && high <= 100 && low < high)) errors.battery_soc_low = errors.battery_soc_high = 'ed_error_soc';
-  if (!(max > 0)) errors.animation_power_max = 'ed_error_animation_max';
+  if (!(value('animation_power_max') > 0)) errors.animation_power_max = 'ed_error_animation_max';
+  if (value('battery_capacity') <= 0) errors.battery_capacity = 'ed_error_capacity';
+  if (!(value('battery_reserve') >= 0 && value('battery_reserve') < 100)) errors.battery_reserve = 'ed_error_reserve';
   return errors;
 }
-const definedOnly = (numbers: Numbers): Numbers => Object.fromEntries(Object.entries(numbers).filter(([, value]) => value !== undefined));
 
 class EnergyFlowEditor extends LitElement {
   static properties = { hass: { attribute:false }, config: { state:true }, numbers: { state:true }, notice: { state:true } };
@@ -61,7 +64,10 @@ class EnergyFlowEditor extends LitElement {
       added.length ? l.text('ed_detect_done', { fields: names(added) }) : ambiguous.length ? '' : l.text('ed_detect_none'),
       ambiguous.length ? l.text('ed_detect_ambiguous', { fields: names(ambiguous) }) : '',
     ].filter(Boolean).join(' ');
-    if (added.length) this.updateConfig(config, true);
+    if (!added.length) return;
+    // Fields already touched would otherwise hide, and later delete, detected numbers.
+    this.numbers = {};
+    this.updateConfig(config, true);
   }
   private source(key:'grid'|'battery') {
     const l = this.l;
@@ -78,7 +84,24 @@ class EnergyFlowEditor extends LitElement {
       ${this.form(combined ? [this.entity('entity',l.text('ed_signed_sensor')), {name:'invert',label:l.text('ed_invert'),selector:{boolean:{}}}] : [this.entity('import_entity',l.text(battery ? 'ed_discharge' : 'ed_import')),this.entity('export_entity',l.text(battery ? 'ed_charge' : 'ed_export'))], v as Record<string,unknown>, (data: FlowConfig) => this.updateConfig({[key]:data}))}
     </details>`;
   }
+  private energy() {
+    const l = this.l;
+    const schema = ENERGY_KEYS.map(key => ({ name:key, label:l.text(`ed_energy_${key}`), selector:{ entity:{ multiple:true, filter:{ domain:'sensor', device_class:'energy' } } } }));
+    const data = Object.fromEntries(ENERGY_KEYS.map(key => [key, energyIds(this.config.energy, key)]));
+    return html`<details ?open=${allEnergyIds(this.config.energy).length > 0}><summary>${l.text('ed_energy')}</summary><p>${l.text('ed_energy_hint')}</p>
+      ${this.form(schema, data, (value: EnergyConfig) => {
+        const energy: EnergyConfig = {};
+        for (const key of ENERGY_KEYS) {
+          const ids = energyIds(value, key);
+          if (ids.length) energy[key] = ids.length === 1 ? ids[0] : ids;
+        }
+        const { energy:_, ...rest } = this.config;
+        this.updateConfig(Object.keys(energy).length ? { ...rest, energy } as CardConfig : rest, true);
+      })}</details>`;
+  }
   private editConsumer(index:number, patch:Partial<Consumer>) {
+    // The card rejects consumers without a sensor; wait until another one is chosen.
+    if ('entity' in patch && !patch.entity) return;
     const consumers = [...(this.config.consumers ?? [])];
     consumers[index] = { ...consumers[index], ...patch };
     this.updateConfig({consumers});
@@ -153,8 +176,10 @@ class EnergyFlowEditor extends LitElement {
       this.entity('battery_soc_entity', l.text('ed_soc'), true),
       number('battery_soc_low', 'ed_soc_low', { min:0, max:99, step:1 }),
       number('battery_soc_high', 'ed_soc_high', { min:1, max:100, step:1 }),
+      number('battery_capacity', 'ed_capacity', { min:0.1, max:1000, step:'any', unit_of_measurement:'kWh' }),
+      number('battery_reserve', 'ed_reserve', { min:0, max:99, step:1 }),
       select('layout', 'ed_layout', [['normal', 'ed_layout_normal'], ['compact', 'ed_layout_compact']]),
-      toggle('show_header', 'ed_show_header'), toggle('show_sources', 'ed_show_sources'), toggle('show_consumers', 'ed_show_consumers'),
+      toggle('show_header', 'ed_show_header'), toggle('show_sources', 'ed_show_sources'), toggle('show_energy', 'ed_show_energy'), toggle('show_consumers', 'ed_show_consumers'),
       select('animation_mode', 'ed_animation', [['auto', 'ed_animation_auto'], ['on', 'ed_animation_on'], ['off', 'ed_animation_off']]),
       number('animation_power_max', 'ed_animation_max', { min:100, max:1000000, step:100, unit_of_measurement:'W' }),
       toggle('sort_by_power', 'ed_sort'),
@@ -165,12 +190,13 @@ class EnergyFlowEditor extends LitElement {
       <div class="detect"><button type="button" @click=${() => this.detect()}>${l.text('ed_detect')}</button><p>${l.text('ed_detect_hint')}</p>
         <p class="notice" role="status">${this.notice}</p></div>
       ${this.form(schema, data, value => this.updateGeneral(value), errors)}
+      <p>${l.text('ed_capacity_hint')}</p>
       <p>${l.text('ed_soc_hint')}</p>
       <p>${l.text('ed_animation_hint')}</p>
       <details><summary>${l.text('ed_colors')}</summary><p>${l.text('ed_colors_hint')}</p>
         ${colors.map(([key, label]) => this.sourceColor(key, l.text(label)))}
       </details>
-      ${this.source('grid')}${this.source('battery')}
+      ${this.source('grid')}${this.source('battery')}${this.energy()}
       <h3>${l.text('consumers')}</h3><p>${l.text('ed_consumers_hint')}</p>
       ${(this.config.consumers ?? []).map((device,index) => html`<div class="consumer">
         ${this.form([this.entity('entity',l.text('ed_consumer_sensor')),{name:'name',label:l.text('ed_consumer_name'),selector:{text:{}}},{name:'icon',label:l.text('ed_consumer_icon'),selector:{icon:{}}}], device as unknown as Record<string,unknown>, data => this.editConsumer(index,data))}

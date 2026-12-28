@@ -17,6 +17,12 @@ const en = {
   offline: 'Offline', offline_hint: 'No usable power reading. Counted as 0 W.',
   warning_mismatch: 'Measurements do not balance. Check sensor directions, overlapping consumers, and update timing.',
   warning_unavailable: 'Some source sensors are unavailable or do not report a power unit such as W or kW. Totals that depend on them are unavailable.',
+  battery_full_in: 'Full in {time}', battery_empty_in: 'Empty in {time}', battery_reserve_in: 'At reserve in {time}',
+  today: 'Today', today_label: 'Energy today', today_hint: 'Since midnight',
+  today_solar: 'Produced', today_home: 'Consumed', today_grid_import: 'Imported', today_grid_export: 'Exported', today_battery_charge: 'Charged', today_battery_discharge: 'Discharged',
+  self_sufficiency: 'Self-sufficiency', self_consumption: 'Self-consumption',
+  today_missing: 'Consumption needs these additional energy sensors: {fields}.',
+  today_no_statistics: 'No statistics recorded for {sensors}.',
   empty: 'Select your solar, grid, and battery sensors in the visual editor to get started.',
   // Editor
   ed_detect: 'Detect sensors', ed_detecting: 'Searching…',
@@ -30,6 +36,12 @@ const en = {
   ed_animation_max: 'Full animation at (W)', ed_sort: 'Sort consumers by current power',
   ed_layout: 'Layout', ed_layout_normal: 'Normal', ed_layout_compact: 'Compact',
   ed_show_header: 'Show title', ed_show_sources: 'Show home power sources', ed_show_consumers: 'Show consumers',
+  ed_show_energy: 'Show energy today',
+  ed_capacity: 'Usable battery capacity (kWh)', ed_reserve: 'Battery reserve (%)',
+  ed_capacity_hint: 'With capacity and state of charge, the card estimates the time until the battery is full or down to its reserve.',
+  ed_error_capacity: 'Enter a value above 0 kWh. Not saved yet.', ed_error_reserve: 'Enter a value from 0 to 99. Not saved yet.',
+  ed_energy: 'Energy today (kWh)', ed_energy_hint: 'Choose the meters of your energy dashboard. Several meters per field are added up, for example two tariffs. Total and daily meters both work, as long as Home Assistant records statistics for them.',
+  ed_energy_solar: 'Solar energy', ed_energy_grid_import: 'Imported energy', ed_energy_grid_export: 'Exported energy', ed_energy_battery_charge: 'Battery charged', ed_energy_battery_discharge: 'Battery discharged',
   ed_soc_hint: 'Battery icon colors follow state of charge: red below the low threshold, amber in between, green from the high threshold. Charging/discharging glow is independent.',
   ed_animation_hint: 'Follow device preference respects reduced motion. Always animate enables moving flow dots even when reduced motion is enabled on this device. Full animation at sets the power where speed, particle density, and brightness reach their limits. Higher readings still display normally.',
   ed_error_soc: 'Low must be smaller than high, both between 0 and 100. Not saved yet.',
@@ -49,7 +61,7 @@ export type TextKey = keyof typeof en;
 
 const de: Record<TextKey, string> = {
   power_flow: 'Energiefluss', default_title: 'Energie live',
-  status_live: 'Live', status_updating: 'Aktualisiert', status_incomplete: 'Unvollständig', status_disconnected: 'Getrennt',
+  status_live: 'Live', status_updating: 'Abgleich', status_incomplete: 'Unvollständig', status_disconnected: 'Getrennt',
   solar: 'Solar', grid: 'Netz', battery: 'Batterie', home: 'Haus',
   production: 'Erzeugung', importing: 'Bezug', exporting: 'Einspeisung', idle: 'Inaktiv',
   charging: 'Lädt', discharging: 'Entlädt', calculated: 'Berechnet', unavailable: 'Keine Daten', soc_missing: 'Stand —',
@@ -63,6 +75,12 @@ const de: Record<TextKey, string> = {
   offline: 'Offline', offline_hint: 'Kein brauchbarer Leistungswert. Zählt als 0 W.',
   warning_mismatch: 'Die Messwerte passen nicht zusammen. Prüfe Richtung der Sensoren, doppelt gezählte Verbraucher und Aktualisierungszeiten.',
   warning_unavailable: 'Einige Quellensensoren sind nicht verfügbar oder liefern keine Leistung in einer Einheit wie W oder kW. Davon abhängige Summen fehlen.',
+  battery_full_in: 'Voll in {time}', battery_empty_in: 'Leer in {time}', battery_reserve_in: 'Reserve in {time}',
+  today: 'Heute', today_label: 'Energie heute', today_hint: 'Seit Mitternacht',
+  today_solar: 'Erzeugt', today_home: 'Verbraucht', today_grid_import: 'Bezogen', today_grid_export: 'Eingespeist', today_battery_charge: 'Geladen', today_battery_discharge: 'Entladen',
+  self_sufficiency: 'Autarkie', self_consumption: 'Eigenverbrauch',
+  today_missing: 'Für den Verbrauch fehlen noch Energiesensoren: {fields}.',
+  today_no_statistics: 'Keine Statistik vorhanden für {sensors}.',
   empty: 'Wähle im visuellen Editor deine Sensoren für Solar, Netz und Batterie aus.',
   ed_detect: 'Sensoren erkennen', ed_detecting: 'Suche läuft…',
   ed_detect_hint: 'Füllt leere Felder aus deinem Energie-Dashboard oder anhand eindeutig benannter Sensoren. Vorhandene Einstellungen bleiben erhalten.',
@@ -75,6 +93,12 @@ const de: Record<TextKey, string> = {
   ed_animation_max: 'Volle Animation ab (W)', ed_sort: 'Verbraucher nach aktueller Leistung sortieren',
   ed_layout: 'Darstellung', ed_layout_normal: 'Normal', ed_layout_compact: 'Kompakt',
   ed_show_header: 'Titel anzeigen', ed_show_sources: 'Stromquellen anzeigen', ed_show_consumers: 'Verbraucher anzeigen',
+  ed_show_energy: 'Energie heute anzeigen',
+  ed_capacity: 'Nutzbare Batteriekapazität (kWh)', ed_reserve: 'Batteriereserve (%)',
+  ed_capacity_hint: 'Mit Kapazität und Ladestand schätzt die Karte, wann die Batterie voll oder bis auf die Reserve entladen ist.',
+  ed_error_capacity: 'Gib einen Wert über 0 kWh ein. Noch nicht gespeichert.', ed_error_reserve: 'Gib einen Wert von 0 bis 99 ein. Noch nicht gespeichert.',
+  ed_energy: 'Energie heute (kWh)', ed_energy_hint: 'Wähle die Zähler aus deinem Energie-Dashboard. Mehrere Zähler pro Feld werden addiert, zum Beispiel zwei Tarife. Gesamt- und Tageszähler funktionieren beide, solange Home Assistant Statistiken dafür aufzeichnet.',
+  ed_energy_solar: 'Solarenergie', ed_energy_grid_import: 'Bezogene Energie', ed_energy_grid_export: 'Eingespeiste Energie', ed_energy_battery_charge: 'Batterie geladen', ed_energy_battery_discharge: 'Batterie entladen',
   ed_soc_hint: 'Das Batteriesymbol zeigt den Ladestand: rot unter dem niedrigen Schwellwert, dazwischen gelb, grün ab dem hohen Schwellwert. Das Leuchten beim Laden und Entladen ist davon unabhängig.',
   ed_animation_hint: '„Geräteeinstellung folgen“ berücksichtigt reduzierte Bewegung. „Immer animieren“ zeigt bewegte Punkte auch dann, wenn auf dem Gerät reduzierte Bewegung aktiv ist. „Volle Animation ab“ legt fest, ab welcher Leistung Tempo, Dichte und Helligkeit ihr Maximum erreichen. Höhere Werte werden normal angezeigt.',
   ed_error_soc: 'Niedrig muss kleiner sein als hoch, beide zwischen 0 und 100. Noch nicht gespeichert.',
@@ -119,7 +143,8 @@ function create(language: string, numberFormat: string): Localizer {
       try { format = new Intl.NumberFormat(locales, options); } catch { format = new Intl.NumberFormat('en', options); }
       formats.set(digits, format);
     }
-    return format.format(value);
+    // Avoid "-0" for tiny negative readings.
+    return format.format(Math.abs(value) < .5 / 10 ** digits ? 0 : value);
   };
   return {
     text, number,

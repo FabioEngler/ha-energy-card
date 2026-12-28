@@ -371,6 +371,69 @@ describe('card and editor integration',()=>{
     button.click();await vi.waitFor(()=>expect(notice()).toContain('No additional'));
     expect(history).toHaveLength(1);
   });
+  it('shows energy today, its ratios, and what is missing',async()=>{
+    const changes:Record<string,object>={'sensor.pv':{change:10},'sensor.in':{change:2},'sensor.out':{change:4},'sensor.bad':{}};
+    const callWS=vi.fn(async(m:{statistic_id:string;statistic_ids?:string[]})=>m.statistic_ids ? m.statistic_ids.filter(id=>id!=='sensor.bad').map(id=>({statistic_id:id,has_sum:true})) : changes[m.statistic_id]);
+    const card=document.createElement('energy-flow-card') as Card;
+    const config:CardConfig={type:'custom:energy-flow-card',animation:false,solar_entity:'solar',grid:{entity:'grid'},energy:{solar:'sensor.pv',grid_import:'sensor.in',grid_export:'sensor.out'}};
+    const w={state:'0',attributes:{unit_of_measurement:'W'}};
+    card.setConfig(config);card.hass={states:{...hass.states,grid:w,'sensor.pv':w},callWS} as unknown as Hass;
+    document.body.append(card);await card.updateComplete;
+    const today=()=>card.shadowRoot!.querySelector('.today')?.textContent!.replace(/\s+/g,' ');
+    expect(today()).toContain('Consumed—');
+    await vi.waitFor(()=>expect(today()).toContain('Consumed8.0 kWh'));
+    expect(today()).toContain('Self-sufficiency75%');expect(today()).toContain('Self-consumption60%');
+    const opened:string[]=[];card.addEventListener('hass-more-info',e=>opened.push((e as CustomEvent).detail.entityId));
+    card.shadowRoot!.querySelector<HTMLElement>('button.tile')!.click();expect(opened).toEqual(['sensor.pv']);
+    card.setConfig({...config,energy:{solar:'sensor.pv',grid_import:'sensor.bad'}});await card.updateComplete;
+    await vi.waitFor(()=>expect(today()).toContain('No statistics recorded for sensor.bad'));
+    expect(today()).toContain('additional energy sensors: Exported energy');expect(today()).not.toContain('Consumed');
+    const calls=callWS.mock.calls.length;
+    card.setConfig({...config,show_energy:false});await card.updateComplete;
+    expect(today()).toBeUndefined();expect(callWS.mock.calls.length).toBe(calls);
+  });
+  it('replaces the battery status with a remaining time and announces both',async()=>{
+    const card=document.createElement('energy-flow-card') as Card;
+    const config:CardConfig={type:'custom:energy-flow-card',animation:false,battery:{entity:'battery'},battery_soc_entity:'soc',battery_capacity:10};
+    const states=(watts:number)=>({battery:{state:String(watts),attributes:{unit_of_measurement:'W'}},soc:{state:'50',attributes:{unit_of_measurement:'%'}}});
+    card.setConfig(config);card.hass={states:states(1000)};document.body.append(card);await card.updateComplete;
+    const label=()=>card.shadowRoot!.querySelector('.battery-status-label')!.textContent;
+    expect(label()).toBe('Empty in 5 h');
+    expect(card.shadowRoot!.querySelector('[aria-label^="Battery:"]')!.getAttribute('aria-label')).toContain('Discharging, Empty in 5 h');
+    card.setConfig({...config,battery_reserve:10});await card.updateComplete;expect(label()).toBe('At reserve in 4 h');
+    card.setConfig(config);card.hass={states:states(-2000)};await card.updateComplete;expect(label()).toBe('Full in 2 h 30 min');
+    card.hass={states:states(0)};await card.updateComplete;expect(label()).toBe('Idle');
+    for(const bad of [{battery_capacity:0},{battery_reserve:100},{battery_reserve:-1}]) expect(()=>card.setConfig({...config,...bad})).toThrow('Battery');
+  });
+  it('keeps a detected battery capacity after the general form was edited',async()=>{
+    const {editor,form,saved}=await generalForm({type:'custom:energy-flow-card'});
+    form.change({title:'a'});
+    editor.hass={...hass,callWS:async()=>({energy_sources:[{type:'battery',capacity:7.7}]})} as unknown as Hass;await editor.updateComplete;
+    editor.shadowRoot!.querySelector<HTMLButtonElement>('.detect button')!.click();
+    await vi.waitFor(()=>expect(saved()).toMatchObject({battery_capacity:7.7}));await editor.updateComplete;
+    expect(form.el.data).toMatchObject({battery_capacity:7.7});
+    form.change({title:'b'});expect(saved()).toMatchObject({title:'b',battery_capacity:7.7});
+  });
+  it('does not save a consumer without a sensor',async()=>{
+    const {editor,history,saved}=await generalForm({type:'custom:energy-flow-card',consumers:[{entity:'a',name:'A'}]});
+    const consumer=editor.shadowRoot!.querySelector('.consumer ha-form')!;
+    const send=(value:object)=>consumer.dispatchEvent(new CustomEvent('value-changed',{detail:{value}}));
+    send({entity:undefined,name:'A'});expect(history).toHaveLength(0);
+    send({entity:'b',name:'A'});expect(saved()!.consumers).toEqual([{entity:'b',name:'A'}]);
+  });
+  it('edits energy meters and battery capacity',async()=>{
+    const {editor,form,saved}=await generalForm({type:'custom:energy-flow-card',energy:{solar:'a'}});
+    form.change({battery_capacity:0});await editor.updateComplete;
+    expect(saved()).not.toHaveProperty('battery_capacity');expect(form.el.error).toHaveProperty('battery_capacity');
+    form.change({battery_capacity:7.7});expect(saved()).toMatchObject({battery_capacity:7.7});expect(saved()).not.toHaveProperty('battery_reserve');
+    await editor.updateComplete;
+    const meters=Array.from(editor.shadowRoot!.querySelectorAll('details ha-form')).at(-1)! as unknown as HTMLElement & {data:object};
+    expect(meters.data).toMatchObject({solar:['a'],grid_import:[]});
+    const send=(value:object)=>meters.dispatchEvent(new CustomEvent('value-changed',{detail:{value}}));
+    send({solar:['a'],grid_import:['ht','nt'],grid_export:[]});
+    expect(saved()!.energy).toEqual({solar:'a',grid_import:['ht','nt']});
+    send({solar:[],grid_import:[]});expect(saved()).not.toHaveProperty('energy');expect(saved()).toMatchObject({battery_capacity:7.7});
+  });
   it('tolerates the resource being loaded twice',async()=>{
     const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
     const cards=()=>(window as unknown as {customCards:unknown[]}).customCards.length;

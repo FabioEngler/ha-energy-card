@@ -9,6 +9,8 @@ An animated, responsive Home Assistant Lovelace card for **live power**. See sol
 - Separate import/export and charge/discharge sensors, or signed sensors with configurable direction.
 - Larger home total with a segmented ring showing the estimated solar/grid/battery mix.
 - iPhone/Safari-compatible native SVG diagram icons and readable text sizes that stay consistent on narrow cards and after rotation.
+- Energy today in kWh with self-sufficiency and self-consumption, read from Home Assistant's own statistics.
+- Estimated time until the battery is full or down to its reserve.
 - Battery state of charge and a charge-level icon, glowing green when charging and red when discharging.
 - Consumer list with power, percentage, optional automatic sorting, and untracked “Other consumption”. Designed for 5–10 consumers; no hard limit.
 - Estimated household solar/grid/battery source mix. Sources are allocated proportionally across the home, export, and charging loads. This is an estimate, not measured physical routing or battery provenance.
@@ -18,7 +20,7 @@ An animated, responsive Home Assistant Lovelace card for **live power**. See sol
 - English and German, following the language and number format of your Home Assistant profile.
 - Starts with the power sensors of your energy dashboard; **Detect sensors** in the editor fills empty fields later.
 - Compact layout, and separately hideable title, source mix, and consumer sections.
-- mW, W, kW, and MW sensors supported. Energy sensors in kWh are not supported.
+- mW, W, kW, and MW sensors supported for live power. Energy sensors in kWh are used only for the energy today section.
 
 ## Install with HACS
 
@@ -68,12 +70,13 @@ The header shows **Live** only while every configured source delivers a usable r
 
 ## Layout and language
 
-**Layout** switches between **Normal** and **Compact**, which removes spare space and explanatory text. **Show title**, **Show home power sources**, and **Show consumers** hide parts of the card in either layout. Warnings and any status other than **Live** stay visible even with hidden sections.
+**Layout** switches between **Normal** and **Compact**, which removes spare space and explanatory text. **Show title**, **Show home power sources**, **Show energy today**, and **Show consumers** hide parts of the card in either layout. Warnings and any status other than **Live** stay visible even with hidden sections.
 
 ```yaml
 layout: compact
 show_header: false
 show_sources: true
+show_energy: true
 show_consumers: true
 ```
 
@@ -83,10 +86,42 @@ Texts and numbers follow your Home Assistant user profile. German and English ar
 
 New cards, and **Detect sensors** in the visual editor, look for power sensors in this order:
 
-1. Power sensors, battery state of charge, and up to ten individual devices of your **energy dashboard**. Devices that are part of another listed device are skipped to avoid counting them twice.
+1. Power sensors, battery state of charge and capacity, energy meters, and up to ten individual devices of your **energy dashboard**. Devices behind another device with a power sensor are skipped to avoid counting them twice.
 2. Sensors with a unique, clear name, such as `sensor.solar_power` or “Netzbezug”.
 
-Only empty fields are filled. If several solar, grid, or battery sources exist, the field stays empty: combine them with a Home Assistant sum helper and select that sensor. Check the direction of signed sensors that were found by name.
+Only empty fields are filled. If several solar, grid, or battery power sensors exist, the field stays empty: combine them with a Home Assistant sum helper and select that sensor. Check the direction of signed sensors that were found by name.
+
+## Energy today
+
+Choose the energy meters under **Energy today (kWh)**, or let **Detect sensors** take them from your energy dashboard. The section appears as soon as one meter is configured.
+
+```yaml
+energy:
+  solar: sensor.solar_energy
+  grid_import:              # several meters are added up
+    - sensor.grid_import_day_tariff
+    - sensor.grid_import_night_tariff
+  grid_export: sensor.grid_export_energy
+  battery_charge: sensor.battery_charge_energy
+  battery_discharge: sensor.battery_discharge_energy
+```
+
+The card asks Home Assistant's recorder for each meter's change since midnight, so meters that count up forever and meters that reset daily both work. A meter needs recorded statistics, like every sensor in the energy dashboard. A meter without a reading since midnight, such as an inverter that is off at night, counts as 0 kWh. Values refresh every five minutes, when Home Assistant has compiled new statistics.
+
+- **Consumed:** solar + grid import + battery discharge − grid export − battery charge. It is shown only when every source of your live power has its meter; otherwise the card names what is missing.
+- **Self-sufficiency:** the share of consumption not imported from the grid.
+- **Self-consumption:** the share of solar production not exported.
+
+Both ratios assume that exported energy is solar and imported energy goes to the home. If you charge the battery from the grid or export from the battery, they are approximations.
+
+## Battery time
+
+With **Usable battery capacity (kWh)** and a state of charge sensor, the card shows “Full in …”, or “Empty in …” (“At reserve in …” with a reserve) below the battery. **Battery reserve (%)** is the level your battery is never discharged below; the estimate ends there. It uses battery power averaged over roughly two minutes, is rounded to five minutes, and assumes the current power stays the same. Below 20 W or beyond 48 hours the normal status is shown.
+
+```yaml
+battery_capacity: 7.7
+battery_reserve: 10
+```
 
 ## Sensor setup
 

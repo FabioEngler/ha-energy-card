@@ -17,6 +17,7 @@ describe('localization',()=>{
   it('fills placeholders, plurals, and percentages',()=>{
     expect(l('de').count('device',1)).toBe('1 Gerät');expect(l('de').count('device',0)).toBe('0 Geräte');
     expect(l('en').text('ed_color_hex',{name:'Solar'})).toBe('Solar hex');
+    expect(l('en').number(-.3)).toBe('0');expect(l('en').number(-.6)).toBe('-1');
     expect(l('de').percent(12.4)).toBe('12\u00a0%');expect(l('en').percent('<1')).toBe('<1%');
   });
 });

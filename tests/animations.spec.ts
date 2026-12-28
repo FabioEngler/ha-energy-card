@@ -117,15 +117,17 @@ test('compact layout is much shorter and keeps German labels inside their nodes'
   await configure(page,{animation:false});
   await page.evaluate(()=>{
     const w=window as unknown as DemoWindow,update=w.update;
-    w.update=()=>{update();w.card.hass={...w.card.hass,locale:{language:'de',number_format:'language'}};};
+    w.update=()=>{update();w.card.hass={...w.card.hass,callWS:async(m:{statistic_ids?:string[]})=>m.statistic_ids ? m.statistic_ids.map(id=>({statistic_id:id,has_sum:true})) : {change:123.4},locale:{language:'de',number_format:'language'}};};
   });
   const height=()=>page.locator('energy-flow-card').evaluate(el=>el.getBoundingClientRect().height);
   for(const width of [320,390,900]) {
     await page.setViewportSize({width,height:1000});
-    await configure(page,{layout:'normal'});await update(page,{solar:12345,battery:500});
+    await configure(page,{layout:'normal',battery_capacity:20,energy:{solar:'pv',grid_import:'in',grid_export:'out',battery_charge:'c',battery_discharge:'d'}});await update(page,{solar:12345,battery:500});
     const normal=await height();
     await configure(page,{layout:'compact'});
     expect(await height()).toBeLessThan(normal*.85);
+    await expect(page.locator('.tile')).toHaveCount(6);
+    expect(await page.locator('.tile').evaluateAll(tiles=>tiles.every(tile=>tile.scrollWidth<=tile.clientWidth))).toBe(true);
     for(const battery of [500,'unavailable']) {
       await update(page,{battery});
       await expect.poll(()=>page.locator('.diagram').evaluate(diagram=>{

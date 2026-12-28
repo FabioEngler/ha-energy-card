@@ -14,11 +14,35 @@ describe('energy dashboard sensors',()=>{
         {type:'battery',stat_rate:'sensor.bat',power_config:{stat_rate_inverted:'sensor.raw'},stat_soc:'sensor.soc'},
         {type:'gas',stat_rate:'sensor.plug'},
       ],
-      device_consumption:[{stat_rate:'sensor.pump',name:'Pump'},{stat_rate:'sensor.plug',included_in_stat:'sensor.pump'},{stat_rate:'sensor.car'},{stat_rate:'sensor.kwh'},{}],
+      device_consumption:[{stat_consumption:'pump',stat_rate:'sensor.pump',name:'Pump'},{stat_rate:'sensor.plug',included_in_stat:'pump'},{stat_rate:'sensor.car'},{stat_rate:'sensor.kwh'},{}],
     })).toEqual({ambiguous:[],config:{
       solar_entity:'sensor.pv',grid:{import_entity:'sensor.from',export_entity:'sensor.to'},battery:{entity:'sensor.raw',invert:true},battery_soc_entity:'sensor.soc',
       consumers:[{entity:'sensor.pump',name:'Pump'},{entity:'sensor.car'}],
     }});
+  });
+  it('counts a device whose parent has no power sensor, and tolerates circular entries',()=>{
+    expect(fromEnergyDashboard(hass,{device_consumption:[{stat_consumption:'room'},{stat_rate:'sensor.car',included_in_stat:'room'},{stat_consumption:'a',stat_rate:'sensor.kwh',included_in_stat:'a'}]}).config.consumers).toEqual([{entity:'sensor.car'}]);
+  });
+  it('does not present one of two inverters as the total, but accepts tariffs sharing a grid sensor',()=>{
+    const found=fromEnergyDashboard(hass,{energy_sources:[{type:'solar',stat_rate:'sensor.pv'},{type:'solar',stat_energy_from:'x'},{type:'grid',stat_rate:'sensor.net'},{type:'grid',stat_energy_from:'nt'}]});
+    expect(found.ambiguous).toEqual(['solar']);expect(found.config).toMatchObject({grid:{entity:'sensor.net'}});expect(found.config).not.toHaveProperty('solar_entity');
+  });
+  it('collects all energy meters and the battery capacity',()=>{
+    const current=fromEnergyDashboard({states:{...hass.states,cap:{...state('Wh','energy_storage'),state:'7700'}}} ,{energy_sources:[
+      {type:'solar',stat_energy_from:'s1'},{type:'solar',stat_energy_from:'s2'},
+      {type:'grid',stat_energy_from:'in',stat_energy_to:null},
+      {type:'battery',stat_energy_from:'dis',stat_energy_to:'chg',entity_capacity:'cap'},
+    ]}).config;
+    expect(current.energy).toEqual({solar:['s1','s2'],grid_import:'in',battery_charge:'chg',battery_discharge:'dis'});
+    expect(current.battery_capacity).toBe(7.7);
+    const older=fromEnergyDashboard(hass,{energy_sources:[
+      {type:'grid',flow_from:[{stat_energy_from:'ht'},{stat_energy_from:'nt'}],flow_to:[{stat_energy_to:'out'}]},
+      {type:'battery',stat_energy_from_grid:'g',stat_energy_from_solar:'s',stat_energy_to_home:'h',capacity:7.7},
+      {type:'gas',stat_energy_from:'gas'},
+    ]}).config;
+    expect(older).toEqual({battery_capacity:7.7,energy:{grid_import:['ht','nt'],grid_export:'out',battery_charge:['g','s'],battery_discharge:'h'}});
+    const merged=mergeSuggestion({type:'x',battery_capacity:5,energy:{solar:'mine'}},{config:older,ambiguous:[]});
+    expect(merged.added).toEqual([]);expect(merged.config).toEqual({type:'x',battery_capacity:5,energy:{solar:'mine'}});
   });
   it('reads the older nested grid power list',()=>{
     expect(fromEnergyDashboard(hass,{energy_sources:[{type:'grid',power:[{stat_rate:'sensor.net'}]}]}).config).toEqual({grid:{entity:'sensor.net'}});
@@ -50,6 +74,14 @@ describe('sensor names',()=>{
   });
   it('leaves fields empty when names are ambiguous, one-sided, or unrelated',()=>{
     expect(fromNames(hassWith(['sensor.solar_1','sensor.solar_2','sensor.grid_import_power','sensor.pixel_8_battery_power','sensor.pv_forecast','sensor.powerwall_charging'],{'sensor.solar_energy':state('kWh','energy'),'sensor.phone_battery':state('%','battery')}))).toEqual({});
+  });
+  it.each(['Netzwerkschrank Leistung','Netzteil Power','Warmwasserspeicher Leistung','Pufferspeicher Heizstab','Solarpumpe Leistung','PV Eigenverbrauch','PV Einspeisung','Solarbank Ladeleistung'])('does not mistake "%s" for a source',name=>{
+    expect(fromNames(hassWith([],{'sensor.x':state('W','power',name)}))).toEqual({});
+  });
+  it('ignores inverter output called grid power and unrelated battery levels',()=>{
+    expect(fromNames(hassWith(['sensor.sb5_grid_power','sensor.sb5_pv_power']))).toEqual({solar_entity:'sensor.sb5_pv_power'});
+    expect(fromNames(hassWith(['sensor.sb5_grid_power','sensor.sb5_metering_power_supplied']))).toEqual({});
+    expect(fromNames(hassWith([],{'sensor.batterie_fenster_kueche':state('%','battery')}))).toEqual({});
   });
   it('still searches by name when the energy dashboard is not set up',async()=>{
     const found=await detectSensors({...hassWith(['sensor.solar_power']),callWS:async()=>{throw new Error('No prefs');}});
