@@ -15,7 +15,10 @@ An animated, responsive Home Assistant Lovelace card for **live power**. See sol
 - Visual editor for sensor selection, labels, icons, ordering, animation, and sorting.
 - Consumer entity icons, clearer power values, small shares displayed as `<1%`, and offline badges. Offline consumers still count as 0 W.
 - Tap a consumer or source to open Home Assistant's entity details. Source nodes also support Enter and Space for keyboard access.
-- W and kW sensors supported. Energy sensors in kWh are not supported.
+- English and German, following the language and number format of your Home Assistant profile.
+- Starts with the power sensors of your energy dashboard; **Detect sensors** in the editor fills empty fields later.
+- Compact layout, and separately hideable title, source mix, and consumer sections.
+- mW, W, kW, and MW sensors supported. Energy sensors in kWh are not supported.
 
 ## Install with HACS
 
@@ -26,7 +29,7 @@ Install the latest versioned release for normal HACS update notifications. Each 
 3. Add `https://github.com/FabioEngler/ha-energy-card` and choose **Dashboard** (called **Lovelace** or **Plugin** in some HACS versions).
 4. Find **Energy Flow Card**, download the latest release, and reload your browser.
 5. Check **Settings → Dashboards → Resources**. HACS normally registers `/hacsfiles/ha-energy-card/ha-energy-card.js` as a **JavaScript module**. If it does not, add that resource manually. You may need Advanced Mode enabled in your Home Assistant profile to see Resources.
-6. Edit a dashboard → **Add card** → search for **Energy Flow Card**. Select your sensors in the visual editor.
+6. Edit a dashboard → **Add card** → search for **Energy Flow Card**. The card starts with the power sensors it finds; check them in the visual editor.
 
 If the card is not listed, refresh the browser cache and confirm the resource URL loads. You can also add a Manual card with `type: custom:energy-flow-card` and switch to the visual editor.
 
@@ -62,6 +65,28 @@ Solar opens its production entity. Grid and battery open the combined sensor, or
 Battery icons follow state of charge when configured. Charging above 1 W glows green; discharging above 1 W glows red. Idle or unavailable batteries have no glow. Offline consumer badges indicate that no usable reading is available; the row and totals continue to use 0 W until readings recover.
 
 The header shows **Live** only while every configured source delivers a usable reading. **Incomplete** means at least one source sensor is unavailable, **Updating** marks the short balance grace period described below, and **Disconnected** means the browser lost its connection to Home Assistant.
+
+## Layout and language
+
+**Layout** switches between **Normal** and **Compact**, which removes spare space and explanatory text. **Show title**, **Show home power sources**, and **Show consumers** hide parts of the card in either layout. Warnings and any status other than **Live** stay visible even with hidden sections.
+
+```yaml
+layout: compact
+show_header: false
+show_sources: true
+show_consumers: true
+```
+
+Texts and numbers follow your Home Assistant user profile. German and English are included; other languages use English texts with their own number format.
+
+## Automatic sensor detection
+
+New cards, and **Detect sensors** in the visual editor, look for power sensors in this order:
+
+1. Power sensors, battery state of charge, and up to ten individual devices of your **energy dashboard**. Devices that are part of another listed device are skipped to avoid counting them twice.
+2. Sensors with a unique, clear name, such as `sensor.solar_power` or “Netzbezug”.
+
+Only empty fields are filled. If several solar, grid, or battery sources exist, the field stays empty: combine them with a Home Assistant sum helper and select that sensor. Check the direction of signed sensors that were found by name.
 
 ## Sensor setup
 

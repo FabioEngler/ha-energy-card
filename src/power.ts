@@ -1,6 +1,10 @@
 import type { ColorKey } from './colors';
+import { localizer, type Localizer } from './i18n';
 export interface EntityState { state: string; attributes: { unit_of_measurement?: string; [key: string]: unknown } }
-export interface Hass { states: Record<string, EntityState>; connected?: boolean; config?: unknown; entities?: Record<string, unknown>; [key: string]: unknown }
+export interface Hass { states: Record<string, EntityState>; connected?: boolean; config?: unknown; entities?: Record<string, unknown>;
+  language?: string; locale?: { language?: string; number_format?: string };
+  callWS?<T>(message: { type: string; [key: string]: unknown }): Promise<T>;
+  [key: string]: unknown }
 export interface FlowConfig { entity?: string; import_entity?: string; export_entity?: string; invert?: boolean }
 export interface Consumer { entity: string; name?: string; icon?: string; color?: string }
 export interface CardConfig {
@@ -9,15 +13,20 @@ export interface CardConfig {
   battery_soc_entity?: string; consumers?: Consumer[]; sort_by_power?: boolean; animation?: boolean;
   colors?: Partial<Record<ColorKey,string>>;
   animation_power_max?: number;
+  layout?: 'normal' | 'compact';
+  show_header?: boolean; show_sources?: boolean; show_consumers?: boolean;
 }
+const WATTS_PER_UNIT: Record<string, number> = { mW: .001, W: 1, kW: 1000, MW: 1_000_000 };
+export const POWER_UNITS = Object.keys(WATTS_PER_UNIT);
+export const isPowerUnit = (unit?: string) => unit !== undefined && Object.hasOwn(WATTS_PER_UNIT, unit);
 // All calculations use watts. Source readings must remain unknown when invalid.
 export function watts(hass: Hass, entity?: string): number | null {
   if (!entity) return 0;
   const s = hass.states[entity];
   if (!s || !s.state.trim() || !Number.isFinite(Number(s.state))) return null;
   const unit = s.attributes.unit_of_measurement;
-  if (unit !== 'W' && unit !== 'kW') return null;
-  return Number(s.state) * (unit === 'kW' ? 1000 : 1);
+  if (unit === undefined || !isPowerUnit(unit)) return null;
+  return Number(s.state) * WATTS_PER_UNIT[unit];
 }
 export function flow(hass: Hass, config?: FlowConfig) {
   if (config?.entity) {
@@ -62,13 +71,14 @@ export function calculate(hass: Hass, config: CardConfig) {
   const mismatch = balance !== null && (balance < -1 || measured > balance + 1);
   const supply = (solar ?? 0) + (grid?.incoming ?? 0) + (battery?.incoming ?? 0);
   // Proportional allocation: the same source mix feeds home, charging, and export.
-  const sources = home === null ? [] : [
-    { name: 'Solar', configured: Boolean(config.solar_entity), color: 'var(--ef-solar)', power: supply ? home * (solar ?? 0) / supply : 0 },
-    { name: 'Grid', configured: isFlowConfigured(config.grid), color: 'var(--ef-grid)', power: supply ? home * (grid?.incoming ?? 0) / supply : 0 },
-    { name: 'Battery', configured: isFlowConfigured(config.battery), color: 'var(--ef-battery)', power: supply ? home * (battery?.incoming ?? 0) / supply : 0 }
-  ].filter(source => source.configured);
+  const allSources: { key: 'solar' | 'grid' | 'battery'; configured: boolean; color: string; power: number }[] = home === null ? [] : [
+    { key: 'solar', configured: Boolean(config.solar_entity), color: 'var(--ef-solar)', power: supply ? home * (solar ?? 0) / supply : 0 },
+    { key: 'grid', configured: isFlowConfigured(config.grid), color: 'var(--ef-grid)', power: supply ? home * (grid?.incoming ?? 0) / supply : 0 },
+    { key: 'battery', configured: isFlowConfigured(config.battery), color: 'var(--ef-battery)', power: supply ? home * (battery?.incoming ?? 0) / supply : 0 }
+  ];
+  const sources = allSources.filter(source => source.configured);
   return { solar, grid, battery, home, consumers, other, mismatch, sources };
 }
-export function formatPower(n: number | null): string {
-  return n === null ? 'Unavailable' : Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(2)} kW` : `${Math.round(n)} W`;
+export function formatPower(n: number | null, l: Localizer = localizer()): string {
+  return n === null ? l.text('unavailable') : Math.abs(n) >= 1000 ? `${l.number(n / 1000, 2)} kW` : `${l.number(Math.round(n))} W`;
 }

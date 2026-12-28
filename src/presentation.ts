@@ -1,4 +1,5 @@
 import type { Hass } from './power';
+import { localizer, type Localizer } from './i18n';
 
 export function stateOfCharge(hass: Hass, entity?: string): number | null {
   const value = entity ? hass.states[entity]?.state : undefined;
@@ -9,9 +10,9 @@ export function stateOfCharge(hass: Hass, entity?: string): number | null {
 
 /** The header may only claim "Live" while every configured source delivers readings. */
 export function connectionStatus(connected: boolean, updating: boolean, home: number | null) {
-  if (!connected) return { live: false, label: 'Disconnected' };
-  if (updating) return { live: false, label: 'Updating' };
-  return home === null ? { live: false, label: 'Incomplete' } : { live: true, label: 'Live' };
+  if (!connected) return 'disconnected';
+  if (updating) return 'updating';
+  return home === null ? 'incomplete' : 'live';
 }
 
 export function batteryAppearance(soc: number | null, net: number | null) {
@@ -20,14 +21,13 @@ export function batteryAppearance(soc: number | null, net: number | null) {
   const icon = status === 'charging'
     ? level === null || level === 0 ? 'mdi:battery-charging-outline' : `mdi:battery-charging-${level}`
     : level === null ? 'mdi:battery-unknown' : level === 100 ? 'mdi:battery' : level === 0 ? 'mdi:battery-outline' : `mdi:battery-${level}`;
-  const label = { unavailable: 'Unavailable', charging: 'Charging', discharging: 'Discharging', idle: 'Idle' }[status];
-  return { status, icon, label };
+  return { status, icon } as const;
 }
 
-export function formatShare(power: number | null, home: number | null) {
+export function formatShare(power: number | null, home: number | null, l: Localizer = localizer()) {
   if (power === null || home === null || home <= 0) return '—';
   const share = Math.max(0, power) / home * 100;
-  return share > 0 && share < 1 ? '<1%' : `${Math.round(share)}%`;
+  return share > 0 && share < 1 ? l.percent('<1') : l.percent(share);
 }
 
 export function batterySocBand(soc:number|null,low=20,high=80):'low'|'medium'|'high'|undefined {

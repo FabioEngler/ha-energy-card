@@ -322,7 +322,54 @@ describe('card and editor integration',()=>{
   });
   it('offers only sensors with a supported power unit as new consumers',async()=>{
     const {editor}=await generalForm({type:'custom:energy-flow-card'});
-    expect((editor.shadowRoot!.querySelector('ha-entity-picker') as unknown as {includeUnitOfMeasurement:string[]}).includeUnitOfMeasurement).toEqual(['W','kW']);
+    expect((editor.shadowRoot!.querySelector('ha-entity-picker') as unknown as {includeUnitOfMeasurement:string[]}).includeUnitOfMeasurement).toEqual(['mW','W','kW','MW']);
+  });
+  it('follows the language and number format of the Home Assistant user',async()=>{
+    const card=document.createElement('energy-flow-card') as Card;
+    card.setConfig({type:'custom:energy-flow-card',animation:false,solar_entity:'solar',grid:{entity:'grid'},consumers:[{entity:'device'}]});
+    const states={...hass.states,grid:{state:'0',attributes:{unit_of_measurement:'W'}}};
+    card.hass={states,locale:{language:'de',number_format:'language'}};document.body.append(card);await card.updateComplete;
+    const text=()=>card.shadowRoot!.textContent!;
+    for(const expected of ['Energie live','2,50 kW','Haus','Netz','Inaktiv','1 Gerät','Sonstiger Verbrauch','20\u00a0%']) expect(text()).toContain(expected);
+    // Changing only the profile settings must re-render as well.
+    card.hass={states,locale:{language:'de',number_format:'comma_decimal'}};await card.updateComplete;
+    expect(text()).toContain('2.50 kW');
+    card.hass={states,locale:{language:'en',number_format:'language'}};await card.updateComplete;
+    expect(text()).toContain('Other consumption');
+  });
+  it('hides sections on request but never hides problems',async()=>{
+    const card=document.createElement('energy-flow-card') as Card & {getCardSize():number;getGridOptions():object};
+    const config:CardConfig={type:'custom:energy-flow-card',animation:false,solar_entity:'solar',consumers:[{entity:'device'}]};
+    card.setConfig(config);const full=card.getCardSize();
+    card.setConfig({...config,layout:'compact',show_header:false,show_sources:false,show_consumers:false});
+    expect(card.getCardSize()).toBeLessThan(full);expect(card.getGridOptions()).toEqual({columns:12,min_columns:9});
+    card.hass=hass;document.body.append(card);await card.updateComplete;
+    const root=card.shadowRoot!;
+    for(const selector of ['header','.mix','.consumers','.warning']) expect(root.querySelector(selector),selector).toBeNull();
+    expect(root.querySelector('ha-card')!.classList.contains('compact')).toBe(true);
+    card.hass={states:{}};await card.updateComplete;
+    expect(root.querySelector('header')!.textContent).toContain('Incomplete');
+    expect(root.querySelector('h2')).toBeNull();expect(root.querySelector('.warning')).not.toBeNull();
+    expect(()=>card.setConfig({...config,layout:'tiny' as 'compact'})).toThrow('Layout');
+  });
+  it('starts with energy dashboard sensors and works without any',async()=>{
+    const type=customElements.get('energy-flow-card') as unknown as {getStubConfig(hass?:Hass):Promise<CardConfig>};
+    const callWS=vi.fn(async()=>({energy_sources:[{type:'solar',stat_rate:'solar'}],device_consumption:[]}));
+    expect(await type.getStubConfig({...hass,callWS} as unknown as Hass)).toEqual({type:'custom:energy-flow-card',solar_entity:'solar',consumers:[]});
+    expect(callWS).toHaveBeenCalledWith({type:'energy/get_prefs'});
+    expect(await type.getStubConfig()).toEqual({type:'custom:energy-flow-card',consumers:[]});
+  });
+  it('detects missing sensors from the editor without replacing existing ones',async()=>{
+    const {editor,saved,history}=await generalForm({type:'custom:energy-flow-card',solar_entity:'mine'});
+    const w={state:'1',attributes:{unit_of_measurement:'W'}};
+    const callWS=async()=>({energy_sources:[{type:'solar',stat_rate:'solar'},{type:'grid',stat_rate:'grid'}],device_consumption:[]});
+    editor.hass={states:{...hass.states,grid:w},callWS} as unknown as Hass;await editor.updateComplete;
+    const button=editor.shadowRoot!.querySelector<HTMLButtonElement>('.detect button')!;
+    const notice=()=>editor.shadowRoot!.querySelector('.notice')!.textContent;
+    button.click();await vi.waitFor(()=>expect(notice()).toContain('Grid'));
+    expect(saved()).toEqual({type:'custom:energy-flow-card',solar_entity:'mine',grid:{entity:'grid'}});
+    button.click();await vi.waitFor(()=>expect(notice()).toContain('No additional'));
+    expect(history).toHaveLength(1);
   });
   it('tolerates the resource being loaded twice',async()=>{
     const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});

@@ -113,6 +113,33 @@ test('crops missing sources without clipping the remaining nodes',async({page})=
   }
 });
 
+test('compact layout is much shorter and keeps German labels inside their nodes',async({page})=>{
+  await configure(page,{animation:false});
+  await page.evaluate(()=>{
+    const w=window as unknown as DemoWindow,update=w.update;
+    w.update=()=>{update();w.card.hass={...w.card.hass,locale:{language:'de',number_format:'language'}};};
+  });
+  const height=()=>page.locator('energy-flow-card').evaluate(el=>el.getBoundingClientRect().height);
+  for(const width of [320,390,900]) {
+    await page.setViewportSize({width,height:1000});
+    await configure(page,{layout:'normal'});await update(page,{solar:12345,battery:500});
+    const normal=await height();
+    await configure(page,{layout:'compact'});
+    expect(await height()).toBeLessThan(normal*.85);
+    for(const battery of [500,'unavailable']) {
+      await update(page,{battery});
+      await expect.poll(()=>page.locator('.diagram').evaluate(diagram=>{
+        const box=diagram.getBoundingClientRect(),root=diagram.getRootNode() as ShadowRoot;
+        const inside=(el:Element,outer:DOMRect)=>{const r=el.getBoundingClientRect();return r.top>=outer.top-1 && r.bottom<=outer.bottom+1 && r.left>=outer.left-1 && r.right<=outer.right+1;};
+        return Array.from(root.querySelectorAll('.flow-node')).every(node=>{
+          const circle=node.querySelector('.node')!.getBoundingClientRect();
+          return Array.from(node.querySelectorAll('text')).every(text=>inside(text,box)) && Array.from(node.querySelectorAll('.value,.sub')).every(text=>inside(text,circle));
+        });
+      }),{message:`width ${width}, battery ${battery}`}).toBe(true);
+    }
+  }
+});
+
 test('blends particle endpoints into a gently changing junction halo',async({page})=>{
   await page.waitForTimeout(1000);
   const halo=page.locator('.junction-glow');
