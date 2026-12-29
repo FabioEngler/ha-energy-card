@@ -100,7 +100,7 @@ test('fades before reversing and then stops gracefully at zero',async({page})=>{
 });
 
 test('crops missing sources without clipping the remaining nodes',async({page})=>{
-  await configure(page,{animation:false,solar_entity:undefined,battery:undefined});
+  await configure(page,{animation:false,solar_entity:undefined,battery:undefined,show_top_consumers:false});
   await expect(page.locator('.flow-node')).toHaveCount(2);
   for(const width of [320,390,900]) {
     await page.setViewportSize({width,height:1000});
@@ -154,7 +154,7 @@ test('blends particle endpoints into a gently changing junction halo',async({pag
 
 test('smooths consumer bars for 400 ms while updating numbers immediately',async({page})=>{
   await page.waitForTimeout(500);
-  const row=page.getByRole('button',{name:/Washing machine/});
+  const row=page.locator('.consumers').getByRole('button',{name:/Washing machine/});
   const bar=row.locator('.track > span');
   const scale=()=>bar.evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).a);
   const before=await scale();await update(page,{consumer:2000});
@@ -188,11 +188,11 @@ test('follows reduced motion, supports Always animate, and pauses when off scree
 
 test('preserves balance grace, offline indicators, tap actions, and responsive layout',async({page})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(String(error)));
-  await page.getByRole('button',{name:/Washing machine/}).click();
+  await page.locator('.consumers').getByRole('button',{name:/Washing machine/}).click();
   await page.getByRole('button',{name:/Solar:/}).focus();await page.keyboard.press('Enter');
   expect(await page.evaluate(()=>(window as unknown as DemoWindow).opened)).toEqual(['consumer','solar']);
   await update(page,{consumer:'unavailable'});await expect(page.locator('.offline-badge')).toHaveText('Offline');
-  await expect(page.getByRole('button',{name:/Washing machine/}).locator('strong')).toHaveText('0 W');
+  await expect(page.locator('.consumers').getByRole('button',{name:/Washing machine/}).locator('strong')).toHaveText('0 W');
   await update(page,{solar:5400,grid:-5590,battery:0});
   await expect(page.locator('.home-node .value')).toHaveText('4.50 kW');
   await expect(page.locator('.home-node .sub')).toHaveText('Updating');
@@ -285,8 +285,8 @@ test('keeps icons centered and text readable on narrow iPhone cards and after ro
   expect(await stroke('Home')).toBe('rgb(85, 102, 119)');
   expect(await page.locator('[data-flow="solar-flow"]').evaluate(el=>getComputedStyle(el).color)).toBe('rgb(17, 34, 51)');
   expect(await page.locator('.mix-bar div').first().evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(17, 34, 51)');
-  expect(await page.getByRole('button',{name:/Washing machine/}).locator('.track span').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(18, 58, 188)');
-  expect(await page.getByRole('button',{name:/Heat pump/}).locator('.track span').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(170, 51, 153)');
+  expect(await page.locator('.consumers').getByRole('button',{name:/Washing machine/}).locator('.track span').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(18, 58, 188)');
+  expect(await page.locator('.consumers').getByRole('button',{name:/Heat pump/}).locator('.track span').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(170, 51, 153)');
   await update(page,{battery:-300});expect(await stroke('Battery')).toBe('rgb(34, 170, 68)');
   await update(page,{battery:300});expect(await stroke('Battery')).toBe('rgb(221, 34, 68)');
   await configure(page,{colors:{}});expect(await stroke('Solar')).toBe('rgb(246, 189, 79)');
@@ -357,4 +357,46 @@ test('uses two columns only when wide enough and only with content for the secon
   await configure(page,{show_consumers:false});
   expect((await columns()).beside).toBe(false);
   expect(errors).toEqual([]);
+});
+
+test('shows the largest consumers at the home without overlaps on any width',async({page})=>{
+  await configure(page,{consumers:[{entity:'consumer',name:'Waschmaschine im Keller'},{entity:'pump',name:'Wärmepumpe Erdgeschoss',color:'#ff7043'},{entity:'small',name:'Small'}]});
+  await update(page,{consumer:11600,solar:12000,pump:950,small:20,battery:500});
+  const top=page.locator('.top-consumer');
+  await expect(top).toHaveCount(2);
+  await expect(top.first().locator('strong')).toHaveText('11.6 kW');
+  await expect(page.locator('[data-flow="consumer-1"]')).toHaveCSS('color','rgb(255, 112, 67)');
+  await expect(particles(page,'consumer-0')).toHaveCount(2);
+  const first=await snapshot(page,'consumer-0');await page.waitForTimeout(200);expect(await snapshot(page,'consumer-0')).not.toEqual(first);
+  await top.first().click();
+  expect(await page.evaluate(()=>(window as unknown as DemoWindow).opened)).toEqual(['consumer']);
+  const crowded=()=>page.locator('energy-flow-card').evaluate(el=>{
+    const root=el.shadowRoot!,problems:string[]=[],box=root.querySelector('.diagram')!.getBoundingClientRect();
+    const circle=(e:Element)=>{const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,r:r.width/2};};
+    const nodes=Array.from(root.querySelectorAll('.flow-node')).map(n=>circle(n.querySelector('.backing')??n.querySelector('.node')!));
+    const labels=Array.from(root.querySelectorAll('.flow-node .label,.battery-status-label'));
+    for(const button of Array.from(root.querySelectorAll('.top-consumer'))) {
+      const c=circle(button),name=button.querySelector('.top-name')!.getBoundingClientRect(),value=button.querySelector('strong')!.getBoundingClientRect();
+      if(c.r*2<43) problems.push(`small target ${c.r*2}`);
+      if(value.width>c.r*2-4) problems.push(`value ${value.width} in ${c.r*2}`);
+      if(name.top<box.top-1 || name.bottom>box.bottom+1 || name.left<box.left || name.right>box.right+1) problems.push('name outside');
+      for(const n of nodes) if(Math.hypot(n.x-c.x,n.y-c.y)<n.r+c.r+4) problems.push(`circles overlap at ${n.x},${n.y}`);
+      for(const l of labels) {
+        const r=l.getBoundingClientRect(),dx=Math.max(r.left-c.x,0,c.x-r.right),dy=Math.max(r.top-c.y,0,c.y-r.bottom);
+        if(Math.hypot(dx,dy)<c.r-3) problems.push(`circle covers ${l.textContent}`);
+        if(r.left<name.right && name.left<r.right && r.top<name.bottom-1 && name.top<r.bottom-1) problems.push(`name covers ${l.textContent}`);
+      }
+    }
+    return problems;
+  });
+  for(const width of [320,390,425,600,720,1000]) for(const layout of ['normal','compact'] as const) for(const sources of [{solar_entity:'solar',battery:{entity:'battery'}},{solar_entity:undefined,battery:undefined}]) {
+    await page.setViewportSize({width,height:1000});await configure(page,{layout,battery_capacity:20,...sources});
+    await expect.poll(crowded,{message:`${width} ${layout} ${sources.solar_entity}`}).toEqual([]);
+  }
+  // Switching devices off frees the places without resizing the diagram.
+  const height=()=>page.locator('.diagram').evaluate(el=>el.getBoundingClientRect().height);
+  const before=await height();await update(page,{consumer:0,pump:0,small:0});
+  await expect(top).toHaveCount(0);await expect(page.locator('[data-flow^="consumer"]')).toHaveCount(0);expect(await height()).toBe(before);
+  await update(page,{consumer:500,pump:300});await expect(top).toHaveCount(2);
+  await configure(page,{show_top_consumers:false});await expect(top).toHaveCount(0);
 });

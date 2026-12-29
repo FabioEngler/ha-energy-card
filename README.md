@@ -10,6 +10,7 @@ An animated, responsive Home Assistant Lovelace card for **live power**. See sol
 - Line thickness follows power, and the line and particles into the home carry the colors of their sources.
 - Battery ring showing the state of charge, with a light running along it while charging.
 - Idle sources step back, and solar shows a moon after sunset.
+- The two largest running consumers right in the diagram, connected to the home.
 - Two columns on wide cards: diagram on the left, energy today and consumers on the right.
 - Larger home total with a segmented ring showing the estimated solar/grid/battery mix.
 - iPhone/Safari-compatible native SVG diagram icons and readable text sizes that stay consistent on narrow cards and after rotation.
@@ -72,13 +73,15 @@ Sources at 1 W or less appear dimmed; the battery's state of charge stays fully 
 
 The line into the home is split into the estimated solar, grid, and battery shares, and each particle has the color of one source.
 
+The two largest running consumers appear above and below the home, with their own icon and color; tap one to open its details. A device keeps its place until another one uses clearly more power, so similar loads do not swap constantly. They also stay visible when the consumer list is hidden.
+
 Battery icons follow state of charge when configured. Charging above 1 W glows green; discharging above 1 W glows red. Idle or unavailable batteries have no glow. Offline consumer badges indicate that no usable reading is available; the row and totals continue to use 0 W until readings recover.
 
 The header shows **Live** only while every configured source delivers a usable reading. **Incomplete** means at least one source sensor is unavailable, **Updating** marks the short balance grace period described below, and **Disconnected** means the browser lost its connection to Home Assistant.
 
 ## Layout and language
 
-**Layout** switches between **Normal** and **Compact**, which removes spare space and explanatory text. **Show title**, **Show home power sources**, **Show energy today**, and **Show consumers** hide parts of the card in either layout. Warnings and any status other than **Live** stay visible even with hidden sections.
+**Layout** switches between **Normal** and **Compact**, which removes spare space and explanatory text. **Show title**, **Show home power sources**, **Show energy today**, **Show consumers**, and **Show top consumers in the diagram** hide parts of the card in either layout. Warnings and any status other than **Live** stay visible even with hidden sections.
 
 ```yaml
 layout: compact
@@ -86,6 +89,7 @@ show_header: false
 show_sources: true
 show_energy: true
 show_consumers: true
+show_top_consumers: true
 ```
 
 Texts and numbers follow your Home Assistant user profile. German and English are included; other languages use English texts with their own number format.
@@ -210,7 +214,7 @@ npx playwright install --with-deps chromium webkit
 npm run test:browser
 ```
 
-The suite runs desktop Chromium and an iPhone profile in WebKit (Safari's browser engine). If only system Chromium is available locally, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npm run test:browser -- --project=chromium`; CI and releases still run both projects. The tests cover continuous motion, reversals, stopping, the visual caps, consumer bar transitions, source colors, the charge ring, the wide layout, reduced motion, off-screen pausing, balance-grace recovery, mobile icon positioning, minimum text sizes, and rotation. CI and release workflows run them before publishing.
+The suite runs desktop Chromium and an iPhone profile in WebKit (Safari's browser engine). If only system Chromium is available locally, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npm run test:browser -- --project=chromium`; CI and releases still run both projects. The tests cover continuous motion, reversals, stopping, the visual caps, consumer bar transitions, source colors, the charge ring, top consumers, the wide layout, reduced motion, off-screen pausing, balance-grace recovery, mobile icon positioning, minimum text sizes, and rotation. CI and release workflows run them before publishing.
 
 `npm run dev` rebuilds the bundle on changes; copy the rebuilt bundle to your test Home Assistant instance and refresh the dashboard. No backend service, credentials, or separate runtime is required for the card. Home Assistant supplies entity updates through its `hass` property.
 

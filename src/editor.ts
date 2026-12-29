@@ -13,7 +13,7 @@ type Numbers = Partial<Record<NumberKey, number>>;
 const NUMBER_KEYS = Object.keys(NUMBER_DEFAULTS) as NumberKey[];
 
 /** What the card does when a setting is absent; shown in the form but not written. */
-const OPTION_DEFAULTS = { layout:'normal', show_header:true, show_sources:true, show_energy:true, show_consumers:true, sort_by_power:false } as const;
+const OPTION_DEFAULTS = { layout:'normal', show_header:true, show_sources:true, show_energy:true, show_consumers:true, show_top_consumers:true, sort_by_power:false } as const;
 const FIELD_LABELS: Record<Field, TextKey> = { solar:'solar', grid:'grid', battery:'battery', soc:'ed_soc', capacity:'ed_capacity', energy:'ed_energy', consumers:'consumers' };
 
 /** Mirrors the limits in the card's setConfig, which rejects the whole configuration. */
@@ -179,7 +179,7 @@ class EnergyFlowEditor extends LitElement {
       number('battery_capacity', 'ed_capacity', { min:0.1, max:1000, step:'any', unit_of_measurement:'kWh' }),
       number('battery_reserve', 'ed_reserve', { min:0, max:99, step:1 }),
       select('layout', 'ed_layout', [['normal', 'ed_layout_normal'], ['compact', 'ed_layout_compact']]),
-      toggle('show_header', 'ed_show_header'), toggle('show_sources', 'ed_show_sources'), toggle('show_energy', 'ed_show_energy'), toggle('show_consumers', 'ed_show_consumers'),
+      toggle('show_header', 'ed_show_header'), toggle('show_sources', 'ed_show_sources'), toggle('show_energy', 'ed_show_energy'), toggle('show_consumers', 'ed_show_consumers'), toggle('show_top_consumers', 'ed_show_top_consumers'),
       select('animation_mode', 'ed_animation', [['auto', 'ed_animation_auto'], ['on', 'ed_animation_on'], ['off', 'ed_animation_off']]),
       number('animation_power_max', 'ed_animation_max', { min:100, max:1000000, step:100, unit_of_measurement:'W' }),
       toggle('sort_by_power', 'ed_sort'),

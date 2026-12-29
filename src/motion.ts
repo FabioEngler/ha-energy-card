@@ -64,7 +64,7 @@ export class FlowMotion {
   direction = 1;
   target = powerEnvelope(0);
 
-  constructor(readonly length: number, seed = 0) { this.phase = seed; }
+  constructor(public length: number, seed = 0) { this.phase = seed; }
 
   setTarget(power: number | null, maxPower?: number) {
     this.target = powerEnvelope(power, maxPower);

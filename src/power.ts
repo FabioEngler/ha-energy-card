@@ -15,7 +15,7 @@ export interface CardConfig {
   colors?: Partial<Record<ColorKey,string>>;
   animation_power_max?: number;
   layout?: 'normal' | 'compact';
-  show_header?: boolean; show_sources?: boolean; show_consumers?: boolean; show_energy?: boolean;
+  show_header?: boolean; show_sources?: boolean; show_consumers?: boolean; show_energy?: boolean; show_top_consumers?: boolean;
   energy?: EnergyConfig;
   /** Usable capacity in kWh and the share in % that is never discharged. */
   battery_capacity?: number; battery_reserve?: number;

@@ -6,8 +6,13 @@ export const FLOW_GEOMETRY = {
   'battery-flow': { x1:260,y1:328,x2:260,y2:250,hubAtEnd:true },
   'home-flow': { x1:260,y1:250,x2:349,y2:250,hubAtEnd:false },
 } as const;
-export type FlowId = keyof typeof FLOW_GEOMETRY;
-interface Stream { motion: FlowMotion; particles: SVGGElement[] }
+type FixedFlowId = keyof typeof FLOW_GEOMETRY;
+export type ConsumerFlowId = 'consumer-0' | 'consumer-1';
+export type FlowId = FixedFlowId | ConsumerFlowId;
+export interface Line { x1: number; y1: number; x2: number; y2: number; hubAtEnd?: boolean }
+/** Lines from the home to its largest consumers; their length follows the node sizes. */
+export type ConsumerFlows = Partial<Record<ConsumerFlowId, { line: Line; power: number }>>;
+interface Stream { line: Line; motion: FlowMotion; particles: SVGGElement[] }
 const CHARGE_SECONDS = 2.8;
 
 /** One frame loop per visible card. Lit renders sensor values, never animation frames. */
@@ -67,7 +72,7 @@ export class FlowAnimator {
     this.junction = 0;
   }
 
-  sync(root: SVGSVGElement | null, powers: Record<FlowId, number | null>, maxPower: number | undefined, mode: boolean | undefined, sources: SourceShare[] = [], stateOfCharge: number | null = null) {
+  sync(root: SVGSVGElement | null, powers: Record<FixedFlowId, number | null>, maxPower: number | undefined, mode: boolean | undefined, sources: SourceShare[] = [], stateOfCharge: number | null = null, consumers: ConsumerFlows = {}) {
     const previousRoot = this.root;
     this.root = root ?? undefined;
     if (previousRoot !== this.root) {
@@ -78,17 +83,22 @@ export class FlowAnimator {
     this.mode = mode;
     this.glow = root?.querySelector<SVGCircleElement>('.junction-glow') ?? undefined;
     this.core = root?.querySelector<SVGCircleElement>('.junction') ?? undefined;
-    for (const [index, id] of (Object.keys(FLOW_GEOMETRY) as FlowId[]).entries()) {
+    const flows: [FlowId, Line | undefined, number | null][] = [
+      ...(Object.keys(FLOW_GEOMETRY) as FixedFlowId[]).map(id => [id, FLOW_GEOMETRY[id], powers[id]] as [FlowId, Line, number | null]),
+      ...(['consumer-0', 'consumer-1'] as const).map(id => [id, consumers[id]?.line, consumers[id]?.power ?? null] as [FlowId, Line | undefined, number | null]),
+    ];
+    for (const [index, [id, line, power]] of flows.entries()) {
       const group = root?.querySelector(`[data-flow="${id}"]`);
-      if (!group) { this.streams.delete(id); continue; }
+      if (!group || !line) { this.streams.delete(id); continue; }
       let stream = this.streams.get(id);
       if (!stream) {
-        const g = FLOW_GEOMETRY[id];
-        stream = { motion: new FlowMotion(Math.hypot(g.x2 - g.x1, g.y2 - g.y1), index * .137), particles: [] };
+        stream = { line, motion: new FlowMotion(1, index * .137), particles: [] };
         this.streams.set(id, stream);
       }
+      stream.line = line;
+      stream.motion.length = Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
       stream.particles = Array.from(group.querySelectorAll<SVGGElement>('.flow-particle'));
-      stream.motion.setTarget(powers[id], maxPower);
+      stream.motion.setTarget(power, maxPower);
     }
     this.picker.setSources(sources);
     this.spark = root?.querySelector<SVGCircleElement>('.charge-spark') ?? undefined;
@@ -145,11 +155,11 @@ export class FlowAnimator {
     let presence = 0;
     let arrival = 0;
     for (const [id, stream] of this.streams) {
-      const g = FLOW_GEOMETRY[id];
+      const g = stream.line;
       const motion = stream.motion;
       if (!motion.moving) continue;
       motion.step(dt);
-      presence = Math.max(presence, motion.visibility * motion.brightness);
+      if (g.hubAtEnd !== undefined) presence = Math.max(presence, motion.visibility * motion.brightness);
       const angle = Math.atan2(g.y2 - g.y1, g.x2 - g.x1) * 180 / Math.PI + (motion.direction < 0 ? 180 : 0);
       for (let i = 0; i < MAX_PARTICLES; i++) {
         const particle = motion.particle(i);
@@ -158,6 +168,7 @@ export class FlowAnimator {
         element.setAttribute('transform', `translate(${g.x1 + (g.x2 - g.x1) * particle.t},${g.y1 + (g.y2 - g.y1) * particle.t}) rotate(${angle})`);
         element.setAttribute('opacity', particle.opacity.toFixed(3));
         if (id === 'home-flow') this.colorHomeParticle(i, particle.t, element);
+        if (g.hubAtEnd === undefined) continue;
         const distanceToHub = g.hubAtEnd ? 1 - particle.t : particle.t;
         arrival = Math.max(arrival, Math.max(0, 1 - distanceToHub / .2) * particle.opacity);
       }
