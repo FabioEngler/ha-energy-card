@@ -359,6 +359,34 @@ test('uses two columns only when wide enough and only with content for the secon
   expect(errors).toEqual([]);
 });
 
+test('shows several solar plants and a battery arrow that stays clear on any width',async({page})=>{
+  await configure(page,{solar_sources:[{entity:'solar',name:'Dachanlage mit langem Namen',peak:8},{entity:'b1',name:'Balkon'},{entity:'b2',name:'Garage',peak:.8}]});
+  await update(page,{solar:3000,b1:400,b2:200,grid:-900,battery:-1200});
+  const arrow=page.locator('.battery-arrow');
+  await expect(page.locator('.plant-ring')).toHaveCount(3);await expect(page.locator('.plants .tile')).toHaveCount(3);
+  await expect(arrow).toHaveCSS('fill','rgb(74, 222, 128)');
+  await page.locator('.plants .tile').nth(1).click();
+  expect(await page.evaluate(()=>(window as unknown as DemoWindow).opened)).toEqual(['b1']);
+  const problems=()=>page.locator('energy-flow-card').evaluate(el=>{
+    const root=el.shadowRoot!,found:string[]=[],box=(e:Element)=>e.getBoundingClientRect(),a=box(root.querySelector('.battery-arrow')!);
+    const circles=Array.from(root.querySelectorAll('.flow-node')).map(n=>box(n.querySelector('.backing')??n.querySelector('.node')!));
+    if(a.width<16) found.push(`small arrow ${a.width}`);
+    if(a.left<box(root.querySelector('.diagram')!).left) found.push('arrow outside');
+    for(const c of circles) {
+      const x=c.x+c.width/2,y=c.y+c.height/2,dx=Math.max(a.left-x,0,x-a.right),dy=Math.max(a.top-y,0,y-a.bottom);
+      if(Math.hypot(dx,dy)<c.width/2) found.push(`arrow covers circle at ${x},${y}`);
+    }
+    for(const l of Array.from(root.querySelectorAll('.flow-node .label'))) {const r=box(l);if(r.left<a.right && a.left<r.right && r.top<a.bottom && a.top<r.bottom) found.push(`arrow covers ${l.textContent}`);}
+    for(const t of Array.from(root.querySelectorAll('.plants .tile'))) {const r=box(t);for(const c of Array.from(t.querySelectorAll('strong,small'))) if(box(c).right>r.right || box(c).left<r.left) found.push(`tile clips ${c.textContent}`);}
+    return found;
+  });
+  for(const width of [320,390,600,720,1000]) for(const layout of ['normal','compact'] as const) {
+    await page.setViewportSize({width,height:1000});await configure(page,{layout});
+    await expect.poll(problems,{message:`${width} ${layout}`}).toEqual([]);
+  }
+  await update(page,{battery:1200});await expect(arrow).toHaveCSS('fill','rgb(251, 113, 133)');
+  await update(page,{battery:0});await expect(arrow).toHaveCount(0);
+});
 test('shows the largest consumers at the home without overlaps on any width',async({page})=>{
   await configure(page,{consumers:[{entity:'consumer',name:'Waschmaschine im Keller'},{entity:'pump',name:'Wärmepumpe Erdgeschoss',color:'#ff7043'},{entity:'small',name:'Small'}]});
   await update(page,{consumer:11600,solar:12000,pump:950,small:20,battery:500});

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculate, flow, watts, type Hass, type CardConfig } from './power';
+import { calculate, configuredEntities, flow, watts, type Hass, type CardConfig } from './power';
 function hass(values: Record<string, number | string | [number,string]>): Hass {
   return {states:Object.fromEntries(Object.entries(values).map(([key,value]) => [key,{state:String(Array.isArray(value) ? value[0] : value),attributes:{unit_of_measurement:Array.isArray(value) ? value[1] : 'W'}}]))};
 }
@@ -55,5 +55,30 @@ describe('live power balance', () => {
     const result = calculate(hass({grid:-500}),{type:config.type,grid:{entity:'grid'}});
     expect(result.home).toBe(0);
     expect(result.mismatch).toBe(true);
+  });
+});
+describe('several solar plants', () => {
+  const at = (values: Record<string, string>, sun?: { state: string; elevation?: number }) => ({ states: {
+    ...Object.fromEntries(Object.entries(values).map(([id, state]) => [id, { state, attributes: { unit_of_measurement: 'W' } }])),
+    ...(sun ? { 'sun.sun': { state: sun.state, attributes: { elevation: sun.elevation } } } : {}),
+  } }) as Hass;
+  const config: CardConfig = { type: 'x', solar_entity: 'total', solar_sources: [{ entity: 'roof' }, { entity: 'b1' }, { entity: 'b1' }] };
+  const day = { state: 'above_horizon', elevation: 40 };
+  it('adds the plants up and ignores the total sensor and duplicates', () => {
+    const reading = calculate(at({ total: '3400', roof: '3000', b1: '400' }, day), config);
+    expect(reading).toMatchObject({ solar: 3400, home: 3400 });
+    expect(reading.plants.map(p => p.power)).toEqual([3000, 400]);
+    expect(configuredEntities(config)).not.toContain('total');
+  });
+  it('uses the total sensor while no plant is listed', () => {
+    expect(calculate(at({ total: '3400' }, day), { ...config, solar_sources: [] })).toMatchObject({ solar: 3400, plants: [] });
+  });
+  it('treats a silent inverter as an outage by day and as off in the dark', () => {
+    const values = { total: '3000', roof: '3000', b1: 'unavailable' };
+    for (const sun of [day, undefined]) expect(calculate(at(values, sun), config)).toMatchObject({ solar: null, home: null });
+    for (const sun of [{ state: 'below_horizon', elevation: -5 }, { state: 'above_horizon', elevation: 4 }]) expect(calculate(at(values, sun), config)).toMatchObject({ solar: 3000, home: 3000 });
+  });
+  it('never lets standby consumption of one plant reduce the others', () => {
+    expect(calculate(at({ roof: '500', b1: '-3' }, day), config).solar).toBe(500);
   });
 });

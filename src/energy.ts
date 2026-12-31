@@ -1,4 +1,4 @@
-import { isFlowConfigured, type CardConfig, type Hass } from './power';
+import { isFlowConfigured, isSolarConfigured, solarSources, type CardConfig, type Hass } from './power';
 
 export const ENERGY_KEYS = ['solar', 'grid_import', 'grid_export', 'battery_charge', 'battery_discharge'] as const;
 export type EnergyKey = typeof ENERGY_KEYS[number];
@@ -8,17 +8,25 @@ export type EnergyConfig = Partial<Record<EnergyKey, string | string[]>>;
 export const energyIds = (config: EnergyConfig | undefined, key: EnergyKey): string[] => [config?.[key] ?? []].flat().filter(Boolean);
 export const allEnergyIds = (config?: EnergyConfig): string[] => [...new Set(ENERGY_KEYS.flatMap(key => energyIds(config, key)))];
 
+/** The meters of all plants stand in for a missing solar meter, but never only some of them. */
+export function energyMeters(config: CardConfig): EnergyConfig {
+  const plants = solarSources(config);
+  if (energyIds(config.energy, 'solar').length || !plants.length || plants.some(plant => !plant.energy)) return config.energy ?? {};
+  return { ...config.energy, solar: plants.map(plant => plant.energy!) };
+}
+
 /** kWh since local midnight. A missing key is not loaded yet, `undefined` has no statistics. */
 export type Changes = Record<string, number | undefined>;
 
 export function energyToday(config: CardConfig, changes: Changes) {
+  const energy = energyMeters(config);
   const values = {} as Record<EnergyKey, number | null>;
   for (const key of ENERGY_KEYS) {
-    const parts = energyIds(config.energy, key).map(id => changes[id]);
+    const parts = energyIds(energy, key).map(id => changes[id]);
     values[key] = parts.length && parts.every(part => typeof part === 'number') ? Math.max(0, parts.reduce<number>((sum, part) => sum + (part as number), 0)) : null;
   }
-  const has = (key: EnergyKey) => energyIds(config.energy, key).length > 0;
-  const solar = Boolean(config.solar_entity), grid = isFlowConfigured(config.grid), battery = isFlowConfigured(config.battery);
+  const has = (key: EnergyKey) => energyIds(energy, key).length > 0;
+  const solar = isSolarConfigured(config), grid = isFlowConfigured(config.grid), battery = isFlowConfigured(config.battery);
   // Every flow shown as live power needs its meter, and so does the opposite direction
   // of a configured one, or the home total would be wrong.
   const required: Record<EnergyKey, boolean> = {

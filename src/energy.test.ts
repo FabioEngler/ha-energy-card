@@ -33,6 +33,16 @@ describe('energy today',()=>{
   });
 });
 
+describe('meters of several solar plants',()=>{
+  const plants=[{entity:'roof',energy:'e1'},{entity:'b1',energy:'e2'}];
+  const energy={grid_import:'in',grid_export:'out'};
+  it('adds them up, unless a solar meter is configured or one plant has none',()=>{
+    expect(energyToday({type,solar_sources:plants,energy},{e1:10,e2:2,in:1,out:4})).toMatchObject({values:{solar:12},home:9,missing:[]});
+    expect(energyToday({type,solar_sources:plants,energy:{...energy,solar:'s'}},{s:20,e1:10,e2:2,in:1,out:4}).values.solar).toBe(20);
+    expect(energyToday({type,solar_sources:[...plants,{entity:'b2'}],energy},{e1:10,e2:2,in:1,out:4})).toMatchObject({missing:['solar'],home:null});
+  });
+});
+
 describe('statistics loading',()=>{
   let hidden=false;
   beforeEach(()=>{vi.useFakeTimers({now:new Date('2026-06-01T10:02:00Z')});hidden=false;vi.spyOn(document,'hidden','get').mockImplementation(()=>hidden);});

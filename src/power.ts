@@ -8,14 +8,16 @@ export interface Hass { states: Record<string, EntityState>; connected?: boolean
   [key: string]: unknown }
 export interface FlowConfig { entity?: string; import_entity?: string; export_entity?: string; invert?: boolean }
 export interface Consumer { entity: string; name?: string; icon?: string; color?: string }
+/** One of several solar plants. `energy` is its meter in kWh, `peak` its size in kWp. */
+export interface SolarSource { entity: string; name?: string; color?: string; energy?: string; peak?: number }
 export interface CardConfig {
-  type: string; title?: string; solar_entity?: string; grid?: FlowConfig; battery?: FlowConfig;
+  type: string; title?: string; solar_entity?: string; solar_sources?: SolarSource[]; grid?: FlowConfig; battery?: FlowConfig;
   battery_soc_low?: number; battery_soc_high?: number;
   battery_soc_entity?: string; consumers?: Consumer[]; sort_by_power?: boolean; animation?: boolean;
   colors?: Partial<Record<ColorKey,string>>;
   animation_power_max?: number;
   layout?: 'normal' | 'compact';
-  show_header?: boolean; show_sources?: boolean; show_consumers?: boolean; show_energy?: boolean; show_top_consumers?: boolean;
+  show_header?: boolean; show_sources?: boolean; show_consumers?: boolean; show_energy?: boolean; show_top_consumers?: boolean; show_solar?: boolean;
   energy?: EnergyConfig;
   /** Usable capacity in kWh and the share in % that is never discharged. */
   battery_capacity?: number; battery_reserve?: number;
@@ -45,18 +47,32 @@ export function flow(hass: Hass, config?: FlowConfig) {
   return { incoming: Math.max(0, incoming), outgoing: Math.max(0, outgoing) };
 }
 export const isFlowConfigured = (config?: FlowConfig) => Boolean(config?.entity || config?.import_entity || config?.export_entity);
+/** Listed plants replace the single solar sensor, so a total is never counted twice. */
+export const solarSources = (config: CardConfig): SolarSource[] =>
+  (config.solar_sources ?? []).filter((source, i, all) => source.entity && all.findIndex(s => s.entity === source.entity) === i);
+export const isSolarConfigured = (config: CardConfig) => Boolean(config.solar_entity) || solarSources(config).length > 0;
+/** Night and twilight, when small inverters lack the power to report anything. */
+export function isSunLow(hass: Hass) {
+  const sun = hass.states['sun.sun'];
+  return sun?.state === 'below_horizon' || (typeof sun?.attributes.elevation === 'number' && sun.attributes.elevation < 10);
+}
 /** Every entity whose state can change what the card shows. */
 export function configuredEntities(config: CardConfig): string[] {
   const { grid, battery } = config;
   return [
-    config.solar_entity, config.battery_soc_entity,
+    ...(solarSources(config).length ? solarSources(config).map(s => s.entity) : [config.solar_entity]), config.battery_soc_entity,
     grid?.entity, grid?.import_entity, grid?.export_entity,
     battery?.entity, battery?.import_entity, battery?.export_entity,
     ...(config.consumers ?? []).map(c => c.entity),
   ].filter((entity): entity is string => Boolean(entity));
 }
 export function calculate(hass: Hass, config: CardConfig) {
-  const solarValue = watts(hass, config.solar_entity);
+  const plants = solarSources(config).map(source => {
+    const value = watts(hass, source.entity);
+    return { ...source, power: value !== null ? Math.max(0, value) : isSunLow(hass) ? 0 : null };
+  });
+  const solarValue = !plants.length ? watts(hass, config.solar_entity)
+    : plants.reduce<number | null>((sum, plant) => sum === null || plant.power === null ? null : sum + plant.power, 0);
   const solar = solarValue === null ? null : Math.max(0, solarValue);
   const grid = flow(hass, config.grid);
   // Battery incoming means discharge into the home; outgoing means charging.
@@ -76,12 +92,12 @@ export function calculate(hass: Hass, config: CardConfig) {
   const supply = (solar ?? 0) + (grid?.incoming ?? 0) + (battery?.incoming ?? 0);
   // Proportional allocation: the same source mix feeds home, charging, and export.
   const allSources: { key: 'solar' | 'grid' | 'battery'; configured: boolean; color: string; power: number }[] = home === null ? [] : [
-    { key: 'solar', configured: Boolean(config.solar_entity), color: 'var(--ef-solar)', power: supply ? home * (solar ?? 0) / supply : 0 },
+    { key: 'solar', configured: isSolarConfigured(config), color: 'var(--ef-solar)', power: supply ? home * (solar ?? 0) / supply : 0 },
     { key: 'grid', configured: isFlowConfigured(config.grid), color: 'var(--ef-grid)', power: supply ? home * (grid?.incoming ?? 0) / supply : 0 },
     { key: 'battery', configured: isFlowConfigured(config.battery), color: 'var(--ef-battery)', power: supply ? home * (battery?.incoming ?? 0) / supply : 0 }
   ];
   const sources = allSources.filter(source => source.configured);
-  return { solar, grid, battery, home, consumers, other, mismatch, sources };
+  return { solar, plants, grid, battery, home, consumers, other, mismatch, sources };
 }
 export function formatPower(n: number | null, l: Localizer = localizer()): string {
   return n === null ? l.text('unavailable') : Math.abs(n) >= 1000 ? `${l.number(n / 1000, 2)} kW` : `${l.number(Math.round(n))} W`;

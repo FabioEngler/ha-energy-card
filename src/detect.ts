@@ -1,9 +1,9 @@
 import { allEnergyIds, ENERGY_KEYS, type EnergyConfig, type EnergyKey } from './energy';
-import { isFlowConfigured, isPowerUnit, type CardConfig, type Consumer, type FlowConfig, type Hass } from './power';
+import { isFlowConfigured, isPowerUnit, solarSources, type CardConfig, type Consumer, type FlowConfig, type Hass, type SolarSource } from './power';
 
 export type SourceKind = 'solar' | 'grid' | 'battery';
-export type Field = SourceKind | 'soc' | 'capacity' | 'energy' | 'consumers';
-type Found = Pick<CardConfig, 'solar_entity' | 'grid' | 'battery' | 'battery_soc_entity' | 'battery_capacity' | 'energy' | 'consumers'>;
+export type Field = SourceKind | 'plants' | 'soc' | 'capacity' | 'energy' | 'consumers';
+type Found = Pick<CardConfig, 'solar_entity' | 'solar_sources' | 'grid' | 'battery' | 'battery_soc_entity' | 'battery_capacity' | 'energy' | 'consumers'>;
 export interface Suggestion { config: Found; ambiguous: SourceKind[] }
 
 /** Both the current (`energy_sources`) and the newer (`sources`) energy dashboard format. */
@@ -50,6 +50,7 @@ export function fromEnergyDashboard(hass: Hass, prefs: EnergyPreferences): Sugge
   const config: Found = {};
   const flows: Record<SourceKind, FlowConfig[]> = { solar: [], grid: [], battery: [] };
   const counts: Record<SourceKind, number> = { solar: 0, grid: 0, battery: 0 };
+  const plants: SolarSource[] = [];
   const charge: string[] = [];
   const capacities: number[] = [];
   const energy: Record<EnergyKey, string[]> = { solar: [], grid_import: [], grid_export: [], battery_charge: [], battery_discharge: [] };
@@ -61,6 +62,9 @@ export function fromEnergyDashboard(hass: Hass, prefs: EnergyPreferences): Sugge
     for (const part of source.power ?? [source]) {
       const flow = flowOf(hass, part);
       if (flow) flows[kind].push(flow);
+      if (kind === 'solar' && flow?.entity && !flow.invert && !plants.some(p => p.entity === flow.entity)) {
+        plants.push(source.stat_energy_from ? { entity: flow.entity, energy: source.stat_energy_from } : { entity: flow.entity });
+      }
     }
     // Energy adds up, so several sources are fine here. "From" and "to" refer to the grid
     // and the battery as a whole, except for the battery's per-direction meters.
@@ -75,9 +79,12 @@ export function fromEnergyDashboard(hass: Hass, prefs: EnergyPreferences): Sugge
   }
   // One power sensor for two inverters or batteries is only part of the power. Several grid
   // entries are usual, though: tariffs have separate meters but share one power sensor.
-  const ambiguous = (Object.keys(flows) as SourceKind[]).filter(kind => flows[kind].length > 1 || (kind !== 'grid' && flows[kind].length === 1 && counts[kind] > 1));
+  // Several solar plants are fine as well once each of them has its own power sensor.
+  const severalPlants = plants.length > 1 && plants.length === counts.solar;
+  const ambiguous = (Object.keys(flows) as SourceKind[]).filter(kind => !(kind === 'solar' && severalPlants)).filter(kind => flows[kind].length > 1 || (kind !== 'grid' && flows[kind].length === 1 && counts[kind] > 1));
   const single = (kind: SourceKind) => flows[kind].length === 1 && !ambiguous.includes(kind);
-  if (single('solar')) config.solar_entity = flows.solar[0].entity;
+  if (severalPlants) config.solar_sources = plants;
+  else if (single('solar')) config.solar_entity = flows.solar[0].entity;
   if (single('grid')) config.grid = flows.grid[0];
   if (single('battery')) config.battery = flows.battery[0];
   if (charge.length === 1 && counts.battery === 1) config.battery_soc_entity = charge[0];
@@ -163,7 +170,7 @@ export async function detectSensors(hass: Hass): Promise<Suggestion> {
     if (prefs) dashboard = fromEnergyDashboard(hass, prefs);
   } catch { /* No energy dashboard configured. */ }
   const guessed = fromNames(hass);
-  if (dashboard.ambiguous.includes('solar')) delete guessed.solar_entity;
+  if (dashboard.ambiguous.includes('solar') || dashboard.config.solar_sources) delete guessed.solar_entity;
   if (dashboard.ambiguous.includes('grid')) delete guessed.grid;
   if (dashboard.ambiguous.includes('battery')) { delete guessed.battery; delete guessed.battery_soc_entity; }
   return { config: { ...guessed, ...dashboard.config }, ambiguous: dashboard.ambiguous };
@@ -171,16 +178,19 @@ export async function detectSensors(hass: Hass): Promise<Suggestion> {
 
 /** Fill only what the user has not configured yet. */
 export function mergeSuggestion(config: CardConfig, suggestion: Suggestion): { config: CardConfig; added: Field[]; ambiguous: SourceKind[] } {
-  const { solar_entity, grid, battery, battery_soc_entity, battery_capacity, energy, consumers } = suggestion.config;
+  const { solar_entity, solar_sources, grid, battery, battery_soc_entity, battery_capacity, energy, consumers } = suggestion.config;
   const next = { ...config };
   const added: Field[] = [];
-  if (!config.solar_entity && solar_entity) { next.solar_entity = solar_entity; added.push('solar'); }
+  const listed = solarSources(config).length > 0;
+  // The breakdown takes over from a single sensor, whether that was one plant or the total.
+  if (!listed && solar_sources?.length) { next.solar_sources = solar_sources; added.push('plants'); }
+  if (!listed && !config.solar_entity && solar_entity) { next.solar_entity = solar_entity; added.push('solar'); }
   if (!isFlowConfigured(config.grid) && grid) { next.grid = grid; added.push('grid'); }
   if (!isFlowConfigured(config.battery) && battery) { next.battery = battery; added.push('battery'); }
   if (!config.battery_soc_entity && battery_soc_entity) { next.battery_soc_entity = battery_soc_entity; added.push('soc'); }
   if (config.battery_capacity === undefined && battery_capacity) { next.battery_capacity = battery_capacity; added.push('capacity'); }
   if (!allEnergyIds(config.energy).length && energy) { next.energy = energy; added.push('energy'); }
   if (!config.consumers?.length && consumers?.length) { next.consumers = consumers; added.push('consumers'); }
-  const missing = { solar: !config.solar_entity, grid: !isFlowConfigured(config.grid), battery: !isFlowConfigured(config.battery) };
+  const missing = { solar: !config.solar_entity && !listed, grid: !isFlowConfigured(config.grid), battery: !isFlowConfigured(config.battery) };
   return { config: next, added, ambiguous: suggestion.ambiguous.filter(kind => missing[kind]) };
 }

@@ -414,6 +414,21 @@ describe('card and editor integration',()=>{
     expect(form.el.data).toMatchObject({battery_capacity:7.7});
     form.change({title:'b'});expect(saved()).toMatchObject({title:'b',battery_capacity:7.7});
   });
+  it('edits solar plants without saving what the card rejects',async()=>{
+    const {editor,saved}=await generalForm({type:'x',solar_entity:'solar',solar_sources:[{entity:'a'}]});
+    const list=()=>Array.from(editor.shadowRoot!.querySelectorAll('details')).find(el=>el.querySelector('summary')!.textContent==='Solar plants')!;
+    const send=(el:Element,value:unknown)=>{el.dispatchEvent(new CustomEvent('value-changed',{detail:{value}}));return editor.updateComplete;};
+    await send(list().querySelector('ha-entity-picker')!,'b');await send(list().querySelector('ha-entity-picker')!,'a');
+    expect(saved()).toMatchObject({solar_entity:'solar',solar_sources:[{entity:'a'},{entity:'b'}]});
+    const form=()=>list().querySelectorAll('ha-form')[1];
+    await send(form(),{entity:'b',name:'Balcony',peak:.8,energy:'e'});expect(saved()!.solar_sources![1]).toEqual({entity:'b',name:'Balcony',peak:.8,energy:'e'});
+    await send(form(),{entity:'b',peak:0});expect(saved()!.solar_sources![1]).not.toHaveProperty('peak');
+    await send(form(),{entity:''});expect(saved()!.solar_sources![1].entity).toBe('b');
+    list().querySelectorAll<HTMLElement>('.actions button')[2].click();await editor.updateComplete;
+    expect(saved()!.solar_sources!.map(s=>s.entity)).toEqual(['b','a']);
+    const hex=list().querySelector('#hex-plant-0') as HTMLInputElement;hex.value='#abcdef';hex.dispatchEvent(new Event('change'));await editor.updateComplete;
+    expect(saved()!.solar_sources![0].color).toBe('#abcdef');expect(saved()!.consumers).toBeUndefined();
+  });
   it('does not save a consumer without a sensor',async()=>{
     const {editor,history,saved}=await generalForm({type:'custom:energy-flow-card',consumers:[{entity:'a',name:'A'}]});
     const consumer=editor.shadowRoot!.querySelector('.consumer ha-form')!;
@@ -476,9 +491,39 @@ describe('card and editor integration',()=>{
       expect(root.querySelector('.charge-spark')).not.toBeNull();
       await send({solar:0,grid:0,battery:1000,soc:62});expect(root.querySelector('.charge-spark')).toBeNull();
       await send({solar:0,grid:500,battery:0,soc:'unavailable'});
-      expect(root.querySelector('.charge-ring')).toBeNull();expect(root.querySelector('.charge-ring-track')).not.toBeNull();
+      expect(root.querySelector('.charge-ring')).toBeNull();expect(root.querySelector('.outline-ring-track')).not.toBeNull();
       const none=await show({solar:3000,grid:0,battery:-1000},{battery_soc_entity:undefined});
-      expect(none.root.querySelector('.charge-ring-track')).toBeNull();expect(none.root.querySelector('.has-charge-ring')).toBeNull();
+      expect(none.root.querySelector('.outline-ring-track')).toBeNull();expect(none.root.querySelector('.has-charge-ring')).toBeNull();
+    });
+    it('points an arrow into the charging and out of the discharging battery',async()=>{
+      const {root,send}=await show({solar:3000,grid:0,battery:-1000,soc:62});
+      const arrow=()=>root.querySelector('.battery-arrow')?.getAttribute('data-icon');
+      expect(arrow()).toBe('mdi:arrow-down-bold');expect(root.querySelector('.battery-charging .battery-arrow')).not.toBeNull();
+      await send({solar:0,grid:0,battery:1000,soc:62});expect(arrow()).toBe('mdi:arrow-up-bold');expect(root.querySelector('.battery-discharging .battery-arrow')).not.toBeNull();
+      await send({solar:0,grid:500,battery:0,soc:62});expect(arrow()).toBeUndefined();
+      await send({solar:0,grid:500,battery:'unavailable',soc:62});expect(arrow()).toBeUndefined();
+    });
+    it('shows several solar plants as ring segments and tiles',async()=>{
+      const solar_sources=[{entity:'roof',name:'Roof',peak:8},{entity:'b1',name:'Balcony',color:'#123456'},{entity:'b2',name:'Garage'}];
+      const {root,send}=await show({solar:9999,roof:4000,b1:1000,b2:0,grid:0,battery:0},{solar_sources});
+      const tiles=()=>Array.from(root.querySelectorAll('.plants .tile')).map(el=>el.textContent!.replace(/\s+/g,' ').trim());
+      expect(root.querySelector('.flow-node .value')!.textContent).toBe('5.00 kW');
+      expect(Array.from(root.querySelectorAll('.plant-ring')).map(el=>el.getAttribute('stroke'))).toEqual(['var(--ef-solar)','#123456']);
+      expect(tiles()).toEqual(['Roof 4.00 kW 50%','Balcony 1.00 kW','Garage 0 W']);
+      expect(root.querySelector('.load')!.getAttribute('aria-label')).toBe('50% of peak power');
+      const opened:string[]=[];root.host.addEventListener('hass-more-info',e=>opened.push((e as CustomEvent).detail.entityId));
+      root.querySelectorAll<HTMLElement>('.plants .tile')[1].click();expect(opened).toEqual(['b1']);
+      await send({roof:4000,b1:'unavailable',b2:0,grid:0,battery:0});
+      expect(tiles()[1]).toContain('Unavailable');expect(root.querySelector('.live')!.textContent).toBe('Incomplete');
+      await send({roof:0,b1:'unavailable',b2:0,grid:300,battery:0},'below_horizon');
+      expect(tiles()[1]).toContain('0 W');expect(root.querySelector('.live')!.textContent).toBe('Live');
+      expect(root.querySelector('.plant-ring')).toBeNull();
+      const hidden=await show({roof:1,b1:1,b2:1,grid:0,battery:0},{solar_sources,show_solar:false});expect(hidden.root.querySelector('.plants')).toBeNull();
+      const single=await show({solar:3000,grid:0,battery:0});expect(single.root.querySelector('.plants,.plant-ring')).toBeNull();
+    });
+    it('rejects incomplete solar plants',()=>{
+      const card=document.createElement('energy-flow-card') as Card;
+      for(const plant of [{},{entity:'a',color:'red'},{entity:'a',peak:0}]) expect(()=>card.setConfig({type:'x',solar_sources:[plant as never]})).toThrow();
     });
     it('splits the line into the home by source',async()=>{
       const {root,send}=await show({solar:2000,grid:1000,battery:1000,soc:50});

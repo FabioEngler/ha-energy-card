@@ -9,9 +9,11 @@ An animated, responsive Home Assistant Lovelace card for **live power**. See sol
 - Separate import/export and charge/discharge sensors, or signed sensors with configurable direction.
 - Line thickness follows power, and the line and particles into the home carry the colors of their sources.
 - Battery ring showing the state of charge, with a light running along it while charging.
+- Several solar plants, such as a roof system and balcony plants: one ring segment and one tile per plant, with energy today and utilization.
+- A green arrow into the battery while charging, and a red arrow out of it while discharging.
 - Idle sources step back, and solar shows a moon after sunset.
 - The two largest running consumers right in the diagram, connected to the home.
-- Two columns on wide cards: diagram on the left, energy today and consumers on the right.
+- Two columns on wide cards: diagram on the left, solar plants, energy today, and consumers on the right.
 - Larger home total with a segmented ring showing the estimated solar/grid/battery mix.
 - iPhone/Safari-compatible native SVG diagram icons and readable text sizes that stay consistent on narrow cards and after rotation.
 - Energy today in kWh with self-sufficiency and self-consumption, read from Home Assistant's own statistics.
@@ -67,7 +69,7 @@ The **Build and release** GitHub Actions workflow checks the version against the
 
 Tap a consumer to open its entity's native Home Assistant more-info dialog, including when it is offline. Consumer icons follow the entity's Home Assistant icon unless overridden in the visual editor.
 
-Solar opens its production entity. Grid and battery open the combined sensor, or the sensor for the current direction when separate sensors are configured: import/export for grid and discharge/charge for battery. At idle, the first configured power sensor is used. Home and Other consumption are calculated values and do not open an entity dialog.
+Solar opens its production entity; with several plants, the total sensor if one is selected, otherwise the plant producing most. Tap a plant's tile to open that plant. Grid and battery open the combined sensor, or the sensor for the current direction when separate sensors are configured: import/export for grid and discharge/charge for battery. At idle, the first configured power sensor is used. Home and Other consumption are calculated values and do not open an entity dialog.
 
 Sources at 1 W or less appear dimmed; the battery's state of charge stays fully readable. Solar shows a moon while it is idle and Home Assistant's `sun.sun` is below the horizon, so an outage during the day still looks different. Unavailable sources are never dimmed.
 
@@ -75,18 +77,19 @@ The line into the home is split into the estimated solar, grid, and battery shar
 
 The two largest running consumers appear above and below the home, with their own icon and color; tap one to open its details. A device keeps its place until another one uses clearly more power, so similar loads do not swap constantly. They also stay visible when the consumer list is hidden.
 
-Battery icons follow state of charge when configured. Charging above 1 W glows green; discharging above 1 W glows red. Idle or unavailable batteries have no glow. Offline consumer badges indicate that no usable reading is available; the row and totals continue to use 0 W until readings recover.
+Battery icons follow state of charge when configured. Charging above 1 W glows green; discharging above 1 W glows red. An arrow to the left of the battery shows the same: green and down while charging, red and up while discharging. Idle or unavailable batteries have no glow. Offline consumer badges indicate that no usable reading is available; the row and totals continue to use 0 W until readings recover.
 
 The header shows **Live** only while every configured source delivers a usable reading. **Incomplete** means at least one source sensor is unavailable, **Updating** marks the short balance grace period described below, and **Disconnected** means the browser lost its connection to Home Assistant.
 
 ## Layout and language
 
-**Layout** switches between **Normal** and **Compact**, which removes spare space and explanatory text. **Show title**, **Show home power sources**, **Show energy today**, **Show consumers**, and **Show top consumers in the diagram** hide parts of the card in either layout. Warnings and any status other than **Live** stay visible even with hidden sections.
+**Layout** switches between **Normal** and **Compact**, which removes spare space and explanatory text. **Show title**, **Show home power sources**, **Show solar plants**, **Show energy today**, **Show consumers**, and **Show top consumers in the diagram** hide parts of the card in either layout. Warnings and any status other than **Live** stay visible even with hidden sections.
 
 ```yaml
 layout: compact
 show_header: false
 show_sources: true
+show_solar: true
 show_energy: true
 show_consumers: true
 show_top_consumers: true
@@ -94,7 +97,7 @@ show_top_consumers: true
 
 Texts and numbers follow your Home Assistant user profile. German and English are included; other languages use English texts with their own number format.
 
-From a card width of about 700 px, energy today and consumers move next to the diagram in both layouts. No setting is needed; in a sections dashboard, widen the card or its section. A card without those two sections keeps a single column.
+From a card width of about 700 px, solar plants, energy today, and consumers move next to the diagram in both layouts. No setting is needed; in a sections dashboard, widen the card or its section. A card without any of those sections keeps a single column.
 
 ## Automatic sensor detection
 
@@ -103,7 +106,28 @@ New cards, and **Detect sensors** in the visual editor, look for power sensors i
 1. Power sensors, battery state of charge and capacity, energy meters, and up to ten individual devices of your **energy dashboard**. Devices behind another device with a power sensor are skipped to avoid counting them twice.
 2. Sensors with a unique, clear name, such as `sensor.solar_power` or “Netzbezug”.
 
-Only empty fields are filled. If several solar, grid, or battery power sensors exist, the field stays empty: combine them with a Home Assistant sum helper and select that sensor. Check the direction of signed sensors that were found by name.
+Only empty fields are filled. Several solar plants are added as a list if each has a power sensor in the energy dashboard; the list then replaces a single solar sensor. If several grid or battery power sensors exist, or only some solar plants have one, the field stays empty: combine them with a Home Assistant sum helper and select that sensor. Check the direction of signed sensors that were found by name.
+
+## Several solar plants
+
+Add every plant under **Solar plants** in the visual editor, or let **Detect sensors** take them from your energy dashboard.
+
+```yaml
+solar_sources:
+  - entity: sensor.roof_power
+    name: Roof
+    energy: sensor.roof_energy   # optional, kWh today
+    peak: 8.2                    # optional, kWp
+  - entity: sensor.balcony_south_power
+    name: Balcony south
+    color: "#e06c1f"             # optional
+```
+
+The card adds the plants up. **Do not add a sensor that already contains their total**, or its power counts twice. If `solar_entity` is set as well, the card does not use it for any calculation; tapping Solar opens it, which is handy for the history of a total sensor.
+
+The ring around Solar shows each plant's share of the current power. With its peak power, a plant also shows how much of it is being delivered. If all plants have an energy meter and **Energy today** has no solar meter, their sum is used there.
+
+Many small inverters switch off in the dark. While `sun.sun` is below the horizon or lower than 10°, a listed plant without a reading counts as 0 W. Higher sun means an outage: the plant shows **Unavailable** and the card is marked **Incomplete**, because the total would be too low. Without the `sun.sun` entity, a missing reading always counts as an outage.
 
 ## Energy today
 

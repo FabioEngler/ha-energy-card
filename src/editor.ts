@@ -1,20 +1,21 @@
-import { DEFAULT_COLORS, isHexColor, pickerColor, type ColorKey } from './colors';
+import { DEFAULT_COLORS, isHexColor, plantColor, pickerColor, type ColorKey } from './colors';
 import { LitElement, html, css, nothing } from 'lit';
-import type { CardConfig, Consumer, Hass, FlowConfig } from './power';
+import type { CardConfig, Consumer, Hass, FlowConfig, SolarSource } from './power';
 import { DEFAULT_ANIMATION_POWER_MAX } from './motion';
 import { POWER_UNITS } from './power';
 import { localizer, type Localizer, type TextKey } from './i18n';
 import { allEnergyIds, ENERGY_KEYS, energyIds, type EnergyConfig } from './energy';
 import { detectSensors, mergeSuggestion, type Field } from './detect';
 
+type DeviceList = 'consumers' | 'solar_sources';
 type NumberKey = 'battery_soc_low' | 'battery_soc_high' | 'battery_capacity' | 'battery_reserve' | 'animation_power_max';
 const NUMBER_DEFAULTS: Record<NumberKey, number | undefined> = { battery_soc_low:20, battery_soc_high:80, battery_capacity:undefined, battery_reserve:0, animation_power_max:DEFAULT_ANIMATION_POWER_MAX };
 type Numbers = Partial<Record<NumberKey, number>>;
 const NUMBER_KEYS = Object.keys(NUMBER_DEFAULTS) as NumberKey[];
 
 /** What the card does when a setting is absent; shown in the form but not written. */
-const OPTION_DEFAULTS = { layout:'normal', show_header:true, show_sources:true, show_energy:true, show_consumers:true, show_top_consumers:true, sort_by_power:false } as const;
-const FIELD_LABELS: Record<Field, TextKey> = { solar:'solar', grid:'grid', battery:'battery', soc:'ed_soc', capacity:'ed_capacity', energy:'ed_energy', consumers:'consumers' };
+const OPTION_DEFAULTS = { layout:'normal', show_header:true, show_sources:true, show_solar:true, show_energy:true, show_consumers:true, show_top_consumers:true, sort_by_power:false } as const;
+const FIELD_LABELS: Record<Field, TextKey> = { solar:'solar', plants:'solar_plants', grid:'grid', battery:'battery', soc:'ed_soc', capacity:'ed_capacity', energy:'ed_energy', consumers:'consumers' };
 
 /** Mirrors the limits in the card's setConfig, which rejects the whole configuration. */
 function numberErrors(numbers: Numbers): Partial<Record<NumberKey, TextKey>> {
@@ -99,26 +100,56 @@ class EnergyFlowEditor extends LitElement {
         this.updateConfig(Object.keys(energy).length ? { ...rest, energy } as CardConfig : rest, true);
       })}</details>`;
   }
-  private editConsumer(index:number, patch:Partial<Consumer>) {
-    // The card rejects consumers without a sensor; wait until another one is chosen.
+  private devices(key:DeviceList): (Consumer & SolarSource)[] { return [...(this.config[key] ?? [])]; }
+  private editDevice(key:DeviceList, index:number, patch:Partial<Consumer & SolarSource>) {
+    // The card rejects devices without a sensor; wait until another one is chosen.
     if ('entity' in patch && !patch.entity) return;
-    const consumers = [...(this.config.consumers ?? [])];
-    consumers[index] = { ...consumers[index], ...patch };
-    this.updateConfig({consumers});
+    const devices = this.devices(key);
+    devices[index] = { ...devices[index], ...patch };
+    // The card rejects peak power that is not positive, for example while typing "0.8".
+    if (key === 'solar_sources' && !(Number(devices[index].peak) > 0)) delete devices[index].peak;
+    this.updateConfig({ [key]:devices });
+  }
+  /** Consumers and solar plants: the same list with different fields. */
+  private deviceList(key:DeviceList, id:string, schema:unknown[], fallback:(index:number) => string, addLabel:string) {
+    const l = this.l;
+    const devices = this.devices(key);
+    return html`${devices.map((device,index) => html`<div class="consumer">
+        ${this.form(schema, device as unknown as Record<string,unknown>, data => this.editDevice(key,index,data))}
+        ${this.colorControl(`${id}-${index}`,l.text('ed_consumer_color'),device.color,fallback(index),hex=>{
+          const next=this.devices(key);
+          const {color:_,...rest}=next[index];
+          next[index]=hex ? {...rest,color:hex} : rest;
+          this.updateConfig({ [key]:next });
+        })}
+        <div class="actions"><button ?disabled=${index === 0} @click=${() => {
+          const next = this.devices(key);
+          [next[index-1],next[index]] = [next[index],next[index-1]];
+          this.updateConfig({ [key]:next });
+        }}>${l.text('ed_move_up')}</button><button @click=${() => this.updateConfig({ [key]:this.devices(key).filter((_,i) => i !== index) })}>${l.text('ed_remove')}</button></div>
+      </div>`)}
+      <ha-entity-picker .hass=${this.hass} .includeDomains=${['sensor']} .includeUnitOfMeasurement=${POWER_UNITS} label=${addLabel} .value=${''}
+        @value-changed=${(e:CustomEvent) => {
+          e.stopPropagation();
+          if (e.detail.value && !devices.some(d => d.entity === e.detail.value)) this.updateConfig({ [key]:[...this.devices(key),{entity:e.detail.value}] });
+        }}></ha-entity-picker>`;
+  }
+  private plants() {
+    const l = this.l;
+    const schema = [
+      this.entity('entity',l.text('ed_consumer_sensor')), { name:'name', label:l.text('ed_consumer_name'), selector:{ text:{} } },
+      { name:'energy', label:l.text('ed_plant_energy'), selector:{ entity:{ domain:'sensor', device_class:'energy' } } },
+      { name:'peak', label:l.text('ed_plant_peak'), selector:{ number:{ mode:'box', min:0, max:10000, step:'any', unit_of_measurement:'kWp' } } },
+    ];
+    const solar = this.config.colors?.solar || DEFAULT_COLORS.solar;
+    return html`<details ?open=${this.devices('solar_sources').length > 0}><summary>${l.text('solar_plants')}</summary><p>${l.text('ed_plants_hint')}</p>
+      <div class="editor">${this.deviceList('solar_sources','plant',schema,index => { const color = plantColor(index); return isHexColor(color) ? color : solar; },l.text('ed_add_plant'))}</div></details>`;
   }
   private sourceColor(key:ColorKey,label:string) {
     return this.colorControl(key,label,this.config.colors?.[key],DEFAULT_COLORS[key],hex=>{
       const colors={...this.config.colors};
       if(hex) colors[key]=hex;else delete colors[key];
       this.updateConfig({colors});
-    });
-  }
-  private consumerColor(index:number,device:Consumer) {
-    return this.colorControl(`consumer-${index}`,this.l.text('ed_consumer_color'),device.color,this.config.colors?.consumers || DEFAULT_COLORS.consumers,hex=>{
-      const consumers=[...(this.config.consumers ?? [])];
-      const {color:_,...rest}=consumers[index];
-      consumers[index]=hex ? {...rest,color:hex} : rest;
-      this.updateConfig({consumers});
     });
   }
   /** Only complete hex codes are saved; the card rejects anything else. */
@@ -179,7 +210,7 @@ class EnergyFlowEditor extends LitElement {
       number('battery_capacity', 'ed_capacity', { min:0.1, max:1000, step:'any', unit_of_measurement:'kWh' }),
       number('battery_reserve', 'ed_reserve', { min:0, max:99, step:1 }),
       select('layout', 'ed_layout', [['normal', 'ed_layout_normal'], ['compact', 'ed_layout_compact']]),
-      toggle('show_header', 'ed_show_header'), toggle('show_sources', 'ed_show_sources'), toggle('show_energy', 'ed_show_energy'), toggle('show_consumers', 'ed_show_consumers'), toggle('show_top_consumers', 'ed_show_top_consumers'),
+      toggle('show_header', 'ed_show_header'), toggle('show_sources', 'ed_show_sources'), toggle('show_solar', 'ed_show_solar'), toggle('show_energy', 'ed_show_energy'), toggle('show_consumers', 'ed_show_consumers'), toggle('show_top_consumers', 'ed_show_top_consumers'),
       select('animation_mode', 'ed_animation', [['auto', 'ed_animation_auto'], ['on', 'ed_animation_on'], ['off', 'ed_animation_off']]),
       number('animation_power_max', 'ed_animation_max', { min:100, max:1000000, step:100, unit_of_measurement:'W' }),
       toggle('sort_by_power', 'ed_sort'),
@@ -196,22 +227,9 @@ class EnergyFlowEditor extends LitElement {
       <details><summary>${l.text('ed_colors')}</summary><p>${l.text('ed_colors_hint')}</p>
         ${colors.map(([key, label]) => this.sourceColor(key, l.text(label)))}
       </details>
-      ${this.source('grid')}${this.source('battery')}${this.energy()}
+      ${this.plants()}${this.source('grid')}${this.source('battery')}${this.energy()}
       <h3>${l.text('consumers')}</h3><p>${l.text('ed_consumers_hint')}</p>
-      ${(this.config.consumers ?? []).map((device,index) => html`<div class="consumer">
-        ${this.form([this.entity('entity',l.text('ed_consumer_sensor')),{name:'name',label:l.text('ed_consumer_name'),selector:{text:{}}},{name:'icon',label:l.text('ed_consumer_icon'),selector:{icon:{}}}], device as unknown as Record<string,unknown>, data => this.editConsumer(index,data))}
-        ${this.consumerColor(index,device)}
-        <div class="actions"><button ?disabled=${index === 0} @click=${() => {
-          const consumers = [...(this.config.consumers ?? [])];
-          [consumers[index-1],consumers[index]] = [consumers[index],consumers[index-1]];
-          this.updateConfig({consumers});
-        }}>${l.text('ed_move_up')}</button><button @click=${() => this.updateConfig({consumers:this.config.consumers?.filter((_,i) => i !== index)})}>${l.text('ed_remove')}</button></div>
-      </div>`)}
-      <ha-entity-picker .hass=${this.hass} .includeDomains=${['sensor']} .includeUnitOfMeasurement=${POWER_UNITS} label=${l.text('ed_add_consumer')} .value=${''}
-        @value-changed=${(e:CustomEvent) => {
-          e.stopPropagation();
-          if (e.detail.value && !(this.config.consumers ?? []).some(c => c.entity === e.detail.value)) this.updateConfig({consumers:[...(this.config.consumers ?? []),{entity:e.detail.value}]});
-        }}></ha-entity-picker>
+      ${this.deviceList('consumers','consumer',[this.entity('entity',l.text('ed_consumer_sensor')),{name:'name',label:l.text('ed_consumer_name'),selector:{text:{}}},{name:'icon',label:l.text('ed_consumer_icon'),selector:{icon:{}}}],() => this.config.colors?.consumers || DEFAULT_COLORS.consumers,l.text('ed_add_consumer'))}
       <p>${l.text('ed_units_hint')}</p>
     </div>`;
   }

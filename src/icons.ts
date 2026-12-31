@@ -6,13 +6,14 @@ import {
   mdiBatteryChargingOutline, mdiBatteryCharging10, mdiBatteryCharging20,
   mdiBatteryCharging30, mdiBatteryCharging40, mdiBatteryCharging50,
   mdiBatteryCharging60, mdiBatteryCharging70, mdiBatteryCharging80,
-  mdiBatteryCharging90, mdiBatteryCharging100, mdiHelpCircleOutline, mdiWeatherNight,
+  mdiBatteryCharging90, mdiBatteryCharging100, mdiHelpCircleOutline, mdiWeatherNight, mdiArrowDownBold, mdiArrowUpBold,
 } from '@mdi/js';
 
 // Diagram icons are native SVG paths. HTML/shadow DOM inside foreignObject
 // can be painted at the wrong origin by iOS WebKit.
 const paths: Record<string, string> = {
   'mdi:solar-power-variant': mdiSolarPowerVariant,
+  'mdi:arrow-down-bold': mdiArrowDownBold, 'mdi:arrow-up-bold': mdiArrowUpBold,
   'mdi:weather-night': mdiWeatherNight,
   'mdi:transmission-tower': mdiTransmissionTower,
   'mdi:home-lightning-bolt-outline': mdiHomeLightningBoltOutline,

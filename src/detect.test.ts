@@ -56,11 +56,27 @@ describe('energy dashboard sensors',()=>{
     expect(fromEnergyDashboard(hass,prefs)).toEqual({ambiguous:[],config:{solar_entity:'sensor.pv',grid:{entity:'sensor.net'},battery:{entity:'sensor.bat'},consumers:[{entity:'sensor.pump'}]}});
   });
   it('reports several sources of one kind instead of showing only part of the power',async()=>{
-    const prefs={energy_sources:[{type:'solar',stat_rate:'sensor.pv'},{type:'solar',stat_rate:'sensor.raw'}]};
+    const prefs={energy_sources:[{type:'solar',stat_rate:'sensor.pv'},{type:'solar',stat_rate:'sensor.raw'},{type:'solar',stat_energy_from:'third'}]};
     const callWS=(async()=>prefs) as unknown as Hass['callWS'];
     const found=await detectSensors({states:{...hass.states,'sensor.solar_total':state('W')},callWS});
     expect(found.ambiguous).toEqual(['solar']);expect(found.config).not.toHaveProperty('solar_entity');
     expect(mergeSuggestion({type:'x',solar_entity:'mine'},found).ambiguous).toEqual([]);
+  });
+});
+describe('several solar plants',()=>{
+  const hass=hassWith(['sensor.roof','sensor.b1','sensor.b2','sensor.total']);
+  const prefs={energy_sources:[{type:'solar',stat_rate:'sensor.roof',stat_energy_from:'e1'},{type:'solar',stat_rate:'sensor.b1',stat_energy_from:'e2'},{type:'solar',stat_rate:'sensor.b2'}]};
+  const plants=[{entity:'sensor.roof',energy:'e1'},{entity:'sensor.b1',energy:'e2'},{entity:'sensor.b2'}];
+  it('lists every plant once all of them have a power sensor',()=>{
+    const found=fromEnergyDashboard(hass,prefs);
+    expect(found.ambiguous).toEqual([]);expect(found.config.solar_sources).toEqual(plants);expect(found.config).not.toHaveProperty('solar_entity');
+  });
+  it('adds the breakdown next to a total sensor but never changes an existing list',()=>{
+    const found=fromEnergyDashboard(hass,prefs);
+    const merged=mergeSuggestion({type:'x',solar_entity:'sensor.total',energy:{solar:'mine'}},found);
+    expect(merged.added).toEqual(['plants']);expect(merged.config).toMatchObject({solar_entity:'sensor.total',solar_sources:plants});
+    const own=[{entity:'sensor.b1'}];
+    expect(mergeSuggestion({type:'x',solar_sources:own,energy:{solar:'mine'}},found)).toMatchObject({added:[],config:{solar_sources:own}});
   });
 });
 describe('sensor names',()=>{
