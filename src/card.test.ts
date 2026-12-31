@@ -497,9 +497,9 @@ describe('card and editor integration',()=>{
     });
     it('points an arrow into the charging and out of the discharging battery',async()=>{
       const {root,send}=await show({solar:3000,grid:0,battery:-1000,soc:62});
-      const arrow=()=>root.querySelector('.battery-arrow')?.getAttribute('data-icon');
-      expect(arrow()).toBe('mdi:arrow-down-bold');expect(root.querySelector('.battery-charging .battery-arrow')).not.toBeNull();
-      await send({solar:0,grid:0,battery:1000,soc:62});expect(arrow()).toBe('mdi:arrow-up-bold');expect(root.querySelector('.battery-discharging .battery-arrow')).not.toBeNull();
+      const arrow=()=>root.querySelector('.battery-arrow')?.textContent;
+      expect(arrow()).toBe('↓');expect(root.querySelector('.battery-charging .battery-arrow')).not.toBeNull();
+      await send({solar:0,grid:0,battery:1000,soc:62});expect(arrow()).toBe('↑');expect(root.querySelector('.battery-discharging .battery-arrow')).not.toBeNull();
       await send({solar:0,grid:500,battery:0,soc:62});expect(arrow()).toBeUndefined();
       await send({solar:0,grid:500,battery:'unavailable',soc:62});expect(arrow()).toBeUndefined();
     });

@@ -359,24 +359,21 @@ test('uses two columns only when wide enough and only with content for the secon
   expect(errors).toEqual([]);
 });
 
-test('shows several solar plants and a battery arrow that stays clear on any width',async({page})=>{
+test('shows several solar plants and a battery arrow inside its node on any width',async({page})=>{
   await configure(page,{solar_sources:[{entity:'solar',name:'Dachanlage mit langem Namen',peak:8},{entity:'b1',name:'Balkon'},{entity:'b2',name:'Garage',peak:.8}]});
-  await update(page,{solar:3000,b1:400,b2:200,grid:-900,battery:-1200});
+  await update(page,{solar:3000,b1:400,b2:200,grid:-900,battery:-12500});
   const arrow=page.locator('.battery-arrow');
   await expect(page.locator('.plant-ring')).toHaveCount(3);await expect(page.locator('.plants .tile')).toHaveCount(3);
   await expect(arrow).toHaveCSS('fill','rgb(74, 222, 128)');
   await page.locator('.plants .tile').nth(1).click();
   expect(await page.evaluate(()=>(window as unknown as DemoWindow).opened)).toEqual(['b1']);
   const problems=()=>page.locator('energy-flow-card').evaluate(el=>{
-    const root=el.shadowRoot!,found:string[]=[],box=(e:Element)=>e.getBoundingClientRect(),a=box(root.querySelector('.battery-arrow')!);
-    const circles=Array.from(root.querySelectorAll('.flow-node')).map(n=>box(n.querySelector('.backing')??n.querySelector('.node')!));
-    if(a.width<16) found.push(`small arrow ${a.width}`);
-    if(a.left<box(root.querySelector('.diagram')!).left) found.push('arrow outside');
-    for(const c of circles) {
-      const x=c.x+c.width/2,y=c.y+c.height/2,dx=Math.max(a.left-x,0,x-a.right),dy=Math.max(a.top-y,0,y-a.bottom);
-      if(Math.hypot(dx,dy)<c.width/2) found.push(`arrow covers circle at ${x},${y}`);
-    }
-    for(const l of Array.from(root.querySelectorAll('.flow-node .label'))) {const r=box(l);if(r.left<a.right && a.left<r.right && r.top<a.bottom && a.top<r.bottom) found.push(`arrow covers ${l.textContent}`);}
+    const root=el.shadowRoot!,found:string[]=[],box=(e:Element)=>e.getBoundingClientRect();
+    const battery=root.querySelector('.battery-charging')!,node=box(battery.querySelector('.node')!),value=box(battery.querySelector('.value')!);
+    // The corners of arrow and value together must stay inside the round node.
+    const x=node.x+node.width/2,y=node.y+node.height/2;
+    for(const cx of [value.left,value.right]) for(const cy of [value.top+3,value.bottom-3]) if(Math.hypot(cx-x,cy-y)>node.width/2) found.push(`value outside at ${cx-x},${cy-y} of ${node.width/2}`);
+    if(Math.abs((value.left+value.right)/2-x)>1.5) found.push('value not centered');
     for(const t of Array.from(root.querySelectorAll('.plants .tile'))) {const r=box(t);for(const c of Array.from(t.querySelectorAll('strong,small'))) if(box(c).right>r.right || box(c).left<r.left) found.push(`tile clips ${c.textContent}`);}
     return found;
   });

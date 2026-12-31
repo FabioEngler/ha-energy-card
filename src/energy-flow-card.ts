@@ -261,13 +261,6 @@ class EnergyFlowCard extends LitElement {
         </circle>` : nothing;
       })}`;
   }
-  /** Points the way the energy flows: down into the battery, or up out of it. */
-  private batteryArrow(status: 'charging' | 'discharging', radius: number) {
-    const size = 26 * this.diagramScale;
-    const icon = status === 'charging' ? 'mdi:arrow-down-bold' : 'mdi:arrow-up-bold';
-    return svg`<svg class="battery-arrow" data-icon=${icon} x=${-radius - 6 * this.diagramScale - size} y=${-size / 2} width=${size} height=${size}
-      viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d=${nodeIconPath(icon)}/></svg>`;
-  }
   private chargeRing({ soc, charging }: NonNullable<NodeOptions['charge']>, radius: number) {
     return svg`<circle r=${radius} class="outline-ring-track"/>
       ${soc ? svg`<circle r=${radius} pathLength="100" class="charge-ring" stroke-dasharray=${`${soc} ${100 - soc}`} transform="rotate(-90)"/>` : nothing}
@@ -346,6 +339,8 @@ class EnergyFlowCard extends LitElement {
     const value = formatPower(power, this.l);
     const radius = this.nodeRadius(options.home);
     const outerRadius = radius + (options.home ? HOME_RING_EDGE : options.charge || options.plants ? OUTLINE_RING_EDGE : 0);
+    // Down into the battery, or up out of it. As text, it stays centered together with the value.
+    const arrow = options.batteryStatus === 'charging' ? '↓' : options.batteryStatus === 'discharging' ? '↑' : undefined;
     const iconSize = 24 * this.diagramScale;
     const labelY = labelAbove ? -(outerRadius + 12 * this.diagramScale) : outerRadius + 17 * this.diagramScale;
     return svg`<g transform=${`translate(${x},${y})`} class=${`flow-node ${options.home ? 'home-node' : ''} ${options.batteryStatus ? `battery-${options.batteryStatus}` : ''} ${options.batteryLevel ? `battery-soc-${options.batteryLevel}` : ''} ${options.charge || options.plants ? 'has-outline-ring' : ''} ${options.charge ? 'has-charge-ring' : ''} ${options.idle ? 'idle' : ''} ${options.entity ? 'interactive' : ''}`}
@@ -358,11 +353,10 @@ class EnergyFlowCard extends LitElement {
       <circle r=${radius} class="node" stroke=${color}/>
       ${options.charge ? this.chargeRing(options.charge, radius + OUTLINE_RING_OFFSET) : nothing}
       ${options.plants ? this.plantRing(options.plants, radius + OUTLINE_RING_OFFSET) : nothing}
-      ${options.batteryStatus === 'charging' || options.batteryStatus === 'discharging' ? this.batteryArrow(options.batteryStatus, outerRadius) : nothing}
       ${options.home ? this.homeRing(options.ring ?? [], options.homePower ?? null, radius + HOME_RING_OFFSET) : nothing}
       <svg class="node-icon" data-icon=${icon} x=${-iconSize / 2} y=${(options.home ? -34 : -28) * this.diagramScale}
         width=${iconSize} height=${iconSize} viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d=${nodeIconPath(icon)}/></svg>
-      <text y=${10 * this.diagramScale} class=${`value ${power === null ? 'unavailable-value' : ''}`}>${value}</text>
+      <text y=${10 * this.diagramScale} class=${`value ${power === null ? 'unavailable-value' : ''}`}>${arrow ? svg`<tspan class="battery-arrow">${arrow}</tspan><tspan dx=${2 * this.diagramScale}>${value}</tspan>` : value}</text>
       ${sub ? svg`<text y=${26 * this.diagramScale} class="sub">${sub}</text>` : nothing}
       <text x=${options.labelAside ? -12 * this.diagramScale : 0} y=${labelY} class=${`label ${options.labelAside ? 'aside' : ''}`}>${label}</text>
       ${options.statusLabel ? svg`<text y=${labelY + 17 * this.diagramScale} class="battery-status-label">${options.statusDetail ?? options.statusLabel}</text>` : nothing}
@@ -509,7 +503,7 @@ class EnergyFlowCard extends LitElement {
     .home-node .value { font-size:calc(20px * var(--ef-diagram-text-scale,1));font-weight:750; }.home-node .value.unavailable-value { font-size:calc(13px * var(--ef-diagram-text-scale,1)); }.home-node .node { stroke-width:1.5; }
     .backing { fill:var(--ha-card-background,var(--card-background-color,#191c24)); }
     .has-outline-ring .node { stroke-width:0; }
-    .outline-ring-track,.charge-ring,.plant-ring { fill:none;stroke-width:6; }.idle .plant-ring { opacity:.4; }.battery-arrow { fill:var(--battery-state-color);pointer-events:none; }
+    .outline-ring-track,.charge-ring,.plant-ring { fill:none;stroke-width:6; }.idle .plant-ring { opacity:.4; }.battery-arrow { fill:var(--battery-state-color);font-size:.85em; }
     .outline-ring-track { stroke:var(--divider-color,#444); }.charge-ring { stroke:var(--battery-level-color);stroke-linecap:round; }
     .charge-spark { display:none;fill:#fff;stroke:var(--battery-level-color);stroke-width:2; }.diagram[data-motion] .charge-spark { display:block; }
     .node,.node-icon,.flow-node text { transition:opacity .6s,stroke-opacity .6s; }

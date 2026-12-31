@@ -779,8 +779,6 @@ class TopConsumers {
 }
 
 // Material Design Icons v7.4.47
-var mdiArrowDownBold = "M9,4H15V12H19.84L12,19.84L4.16,12H9V4Z";
-var mdiArrowUpBold = "M15,20H9V12H4.16L12,4.16L19.84,12H15V20Z";
 var mdiBattery = "M16.67,4H15V2H9V4H7.33A1.33,1.33 0 0,0 6,5.33V20.67C6,21.4 6.6,22 7.33,22H16.67A1.33,1.33 0 0,0 18,20.67V5.33C18,4.6 17.4,4 16.67,4Z";
 var mdiBattery10 = "M16,18H8V6H16M16.67,4H15V2H9V4H7.33A1.33,1.33 0 0,0 6,5.33V20.67C6,21.4 6.6,22 7.33,22H16.67A1.33,1.33 0 0,0 18,20.67V5.33C18,4.6 17.4,4 16.67,4Z";
 var mdiBattery20 = "M16,17H8V6H16M16.67,4H15V2H9V4H7.33A1.33,1.33 0 0,0 6,5.33V20.67C6,21.4 6.6,22 7.33,22H16.67A1.33,1.33 0 0,0 18,20.67V5.33C18,4.6 17.4,4 16.67,4Z";
@@ -814,7 +812,6 @@ var mdiWeatherNight = "M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11
 // can be painted at the wrong origin by iOS WebKit.
 const paths = {
     'mdi:solar-power-variant': mdiSolarPowerVariant,
-    'mdi:arrow-down-bold': mdiArrowDownBold, 'mdi:arrow-up-bold': mdiArrowUpBold,
     'mdi:weather-night': mdiWeatherNight,
     'mdi:transmission-tower': mdiTransmissionTower,
     'mdi:home-lightning-bolt-outline': mdiHomeLightningBoltOutline,
@@ -1706,13 +1703,6 @@ class EnergyFlowCard extends i$2 {
         </circle>` : A;
         })}`;
     }
-    /** Points the way the energy flows: down into the battery, or up out of it. */
-    batteryArrow(status, radius) {
-        const size = 26 * this.diagramScale;
-        const icon = status === 'charging' ? 'mdi:arrow-down-bold' : 'mdi:arrow-up-bold';
-        return w `<svg class="battery-arrow" data-icon=${icon} x=${-radius - 6 * this.diagramScale - size} y=${-size / 2} width=${size} height=${size}
-      viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d=${nodeIconPath(icon)}/></svg>`;
-    }
     chargeRing({ soc, charging }, radius) {
         return w `<circle r=${radius} class="outline-ring-track"/>
       ${soc ? w `<circle r=${radius} pathLength="100" class="charge-ring" stroke-dasharray=${`${soc} ${100 - soc}`} transform="rotate(-90)"/>` : A}
@@ -1798,6 +1788,8 @@ class EnergyFlowCard extends i$2 {
         const value = formatPower(power, this.l);
         const radius = this.nodeRadius(options.home);
         const outerRadius = radius + (options.home ? HOME_RING_EDGE : options.charge || options.plants ? OUTLINE_RING_EDGE : 0);
+        // Down into the battery, or up out of it. As text, it stays centered together with the value.
+        const arrow = options.batteryStatus === 'charging' ? '↓' : options.batteryStatus === 'discharging' ? '↑' : undefined;
         const iconSize = 24 * this.diagramScale;
         const labelY = labelAbove ? -(outerRadius + 12 * this.diagramScale) : outerRadius + 17 * this.diagramScale;
         return w `<g transform=${`translate(${x},${y})`} class=${`flow-node ${options.home ? 'home-node' : ''} ${options.batteryStatus ? `battery-${options.batteryStatus}` : ''} ${options.batteryLevel ? `battery-soc-${options.batteryLevel}` : ''} ${options.charge || options.plants ? 'has-outline-ring' : ''} ${options.charge ? 'has-charge-ring' : ''} ${options.idle ? 'idle' : ''} ${options.entity ? 'interactive' : ''}`}
@@ -1813,11 +1805,10 @@ class EnergyFlowCard extends i$2 {
       <circle r=${radius} class="node" stroke=${color}/>
       ${options.charge ? this.chargeRing(options.charge, radius + OUTLINE_RING_OFFSET) : A}
       ${options.plants ? this.plantRing(options.plants, radius + OUTLINE_RING_OFFSET) : A}
-      ${options.batteryStatus === 'charging' || options.batteryStatus === 'discharging' ? this.batteryArrow(options.batteryStatus, outerRadius) : A}
       ${options.home ? this.homeRing(options.ring ?? [], options.homePower ?? null, radius + HOME_RING_OFFSET) : A}
       <svg class="node-icon" data-icon=${icon} x=${-iconSize / 2} y=${(options.home ? -34 : -28) * this.diagramScale}
         width=${iconSize} height=${iconSize} viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d=${nodeIconPath(icon)}/></svg>
-      <text y=${10 * this.diagramScale} class=${`value ${power === null ? 'unavailable-value' : ''}`}>${value}</text>
+      <text y=${10 * this.diagramScale} class=${`value ${power === null ? 'unavailable-value' : ''}`}>${arrow ? w `<tspan class="battery-arrow">${arrow}</tspan><tspan dx=${2 * this.diagramScale}>${value}</tspan>` : value}</text>
       ${sub ? w `<text y=${26 * this.diagramScale} class="sub">${sub}</text>` : A}
       <text x=${options.labelAside ? -12 * this.diagramScale : 0} y=${labelY} class=${`label ${options.labelAside ? 'aside' : ''}`}>${label}</text>
       ${options.statusLabel ? w `<text y=${labelY + 17 * this.diagramScale} class="battery-status-label">${options.statusDetail ?? options.statusLabel}</text>` : A}
@@ -1967,7 +1958,7 @@ class EnergyFlowCard extends i$2 {
     .home-node .value { font-size:calc(20px * var(--ef-diagram-text-scale,1));font-weight:750; }.home-node .value.unavailable-value { font-size:calc(13px * var(--ef-diagram-text-scale,1)); }.home-node .node { stroke-width:1.5; }
     .backing { fill:var(--ha-card-background,var(--card-background-color,#191c24)); }
     .has-outline-ring .node { stroke-width:0; }
-    .outline-ring-track,.charge-ring,.plant-ring { fill:none;stroke-width:6; }.idle .plant-ring { opacity:.4; }.battery-arrow { fill:var(--battery-state-color);pointer-events:none; }
+    .outline-ring-track,.charge-ring,.plant-ring { fill:none;stroke-width:6; }.idle .plant-ring { opacity:.4; }.battery-arrow { fill:var(--battery-state-color);font-size:.85em; }
     .outline-ring-track { stroke:var(--divider-color,#444); }.charge-ring { stroke:var(--battery-level-color);stroke-linecap:round; }
     .charge-spark { display:none;fill:#fff;stroke:var(--battery-level-color);stroke-width:2; }.diagram[data-motion] .charge-spark { display:block; }
     .node,.node-icon,.flow-node text { transition:opacity .6s,stroke-opacity .6s; }

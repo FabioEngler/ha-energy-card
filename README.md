@@ -10,7 +10,7 @@ An animated, responsive Home Assistant Lovelace card for **live power**. See sol
 - Line thickness follows power, and the line and particles into the home carry the colors of their sources.
 - Battery ring showing the state of charge, with a light running along it while charging.
 - Several solar plants, such as a roof system and balcony plants: one ring segment and one tile per plant, with energy today and utilization.
-- A green arrow into the battery while charging, and a red arrow out of it while discharging.
+- A small green arrow next to the battery power while charging, and a red one while discharging.
 - Idle sources step back, and solar shows a moon after sunset.
 - The two largest running consumers right in the diagram, connected to the home.
 - Two columns on wide cards: diagram on the left, solar plants, energy today, and consumers on the right.
@@ -77,7 +77,7 @@ The line into the home is split into the estimated solar, grid, and battery shar
 
 The two largest running consumers appear above and below the home, with their own icon and color; tap one to open its details. A device keeps its place until another one uses clearly more power, so similar loads do not swap constantly. They also stay visible when the consumer list is hidden.
 
-Battery icons follow state of charge when configured. Charging above 1 W glows green; discharging above 1 W glows red. An arrow to the left of the battery shows the same: green and down while charging, red and up while discharging. Idle or unavailable batteries have no glow. Offline consumer badges indicate that no usable reading is available; the row and totals continue to use 0 W until readings recover.
+Battery icons follow state of charge when configured. Charging above 1 W glows green; discharging above 1 W glows red. A small arrow in front of the power shows the same: green and down while charging, red and up while discharging. Idle or unavailable batteries have no glow. Offline consumer badges indicate that no usable reading is available; the row and totals continue to use 0 W until readings recover.
 
 The header shows **Live** only while every configured source delivers a usable reading. **Incomplete** means at least one source sensor is unavailable, **Updating** marks the short balance grace period described below, and **Disconnected** means the browser lost its connection to Home Assistant.
 
