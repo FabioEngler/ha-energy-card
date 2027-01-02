@@ -7,10 +7,10 @@ export const FLOW_GEOMETRY = {
   'home-flow': { x1:260,y1:250,x2:349,y2:250,hubAtEnd:false },
 } as const;
 type FixedFlowId = keyof typeof FLOW_GEOMETRY;
-export type ConsumerFlowId = 'consumer-0' | 'consumer-1';
+export type ConsumerFlowId = 'consumer-0' | 'consumer-1' | 'meter-flow';
 export type FlowId = FixedFlowId | ConsumerFlowId;
 export interface Line { x1: number; y1: number; x2: number; y2: number; hubAtEnd?: boolean }
-/** Lines from the home to its largest consumers; their length follows the node sizes. */
+/** Lines from the home to its largest consumers and from the grid to a separate meter; their length follows the node sizes. */
 export type ConsumerFlows = Partial<Record<ConsumerFlowId, { line: Line; power: number }>>;
 interface Stream { line: Line; motion: FlowMotion; particles: SVGGElement[] }
 const CHARGE_SECONDS = 2.8;
@@ -85,7 +85,7 @@ export class FlowAnimator {
     this.core = root?.querySelector<SVGCircleElement>('.junction') ?? undefined;
     const flows: [FlowId, Line | undefined, number | null][] = [
       ...(Object.keys(FLOW_GEOMETRY) as FixedFlowId[]).map(id => [id, FLOW_GEOMETRY[id], powers[id]] as [FlowId, Line, number | null]),
-      ...(['consumer-0', 'consumer-1'] as const).map(id => [id, consumers[id]?.line, consumers[id]?.power ?? null] as [FlowId, Line | undefined, number | null]),
+      ...(['consumer-0', 'consumer-1', 'meter-flow'] as const).map(id => [id, consumers[id]?.line, consumers[id]?.power ?? null] as [FlowId, Line | undefined, number | null]),
     ];
     for (const [index, [id, line, power]] of flows.entries()) {
       const group = root?.querySelector(`[data-flow="${id}"]`);

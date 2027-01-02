@@ -1,6 +1,6 @@
 import { DEFAULT_COLORS, isHexColor, plantColor, pickerColor, type ColorKey } from './colors';
 import { LitElement, html, css, nothing } from 'lit';
-import type { CardConfig, Consumer, Hass, FlowConfig, SolarSource } from './power';
+import type { CardConfig, Consumer, Hass, FlowConfig, SeparateMeter, SolarSource } from './power';
 import { DEFAULT_ANIMATION_POWER_MAX } from './motion';
 import { POWER_UNITS } from './power';
 import { localizer, type Localizer, type TextKey } from './i18n';
@@ -14,7 +14,7 @@ type Numbers = Partial<Record<NumberKey, number>>;
 const NUMBER_KEYS = Object.keys(NUMBER_DEFAULTS) as NumberKey[];
 
 /** What the card does when a setting is absent; shown in the form but not written. */
-const OPTION_DEFAULTS = { layout:'normal', show_header:true, show_sources:true, show_solar:true, show_energy:true, show_consumers:true, show_top_consumers:true, sort_by_power:false } as const;
+const OPTION_DEFAULTS = { layout:'normal', show_header:true, show_sources:true, show_solar:true, show_separate_meter:true, show_energy:true, show_consumers:true, show_top_consumers:true, sort_by_power:false } as const;
 const FIELD_LABELS: Record<Field, TextKey> = { solar:'solar', plants:'solar_plants', grid:'grid', battery:'battery', soc:'ed_soc', capacity:'ed_capacity', energy:'ed_energy', consumers:'consumers' };
 
 /** Mirrors the limits in the card's setConfig, which rejects the whole configuration. */
@@ -83,6 +83,24 @@ class EnergyFlowEditor extends LitElement {
         this.updateConfig({ [key]: checked ? { entity:'' } : {} });
       }}>${l.text('ed_signed')}</label>
       ${this.form(combined ? [this.entity('entity',l.text('ed_signed_sensor')), {name:'invert',label:l.text('ed_invert'),selector:{boolean:{}}}] : [this.entity('import_entity',l.text(battery ? 'ed_discharge' : 'ed_import')),this.entity('export_entity',l.text(battery ? 'ed_charge' : 'ed_export'))], v as Record<string,unknown>, (data: FlowConfig) => this.updateConfig({[key]:data}))}
+    </details>`;
+  }
+  private separateMeter() {
+    const l = this.l;
+    const meter = this.config.separate_meter ?? {};
+    const save = (value: SeparateMeter) => {
+      const filled = Object.fromEntries(Object.entries(value).filter(([, v]) => v)) as SeparateMeter;
+      const { separate_meter:_, ...rest } = this.config;
+      this.updateConfig(Object.keys(filled).length ? { ...rest, separate_meter:filled } : rest, true);
+    };
+    const schema = [
+      this.entity('entity',l.text('ed_consumer_sensor')), { name:'name', label:l.text('ed_consumer_name'), selector:{ text:{} } },
+      { name:'icon', label:l.text('ed_consumer_icon'), selector:{ icon:{} } },
+      { name:'energy', label:l.text('ed_plant_energy'), selector:{ entity:{ domain:'sensor', device_class:'energy' } } },
+    ];
+    return html`<details ?open=${Boolean(meter.entity)}><summary>${l.text('separate_meter')}</summary><p>${l.text('ed_separate_hint')}</p>
+      ${this.form(schema, meter as Record<string, unknown>, (value: SeparateMeter) => save({ ...meter, ...value }))}
+      ${this.colorControl('separate',l.text('ed_consumer_color'),meter.color,this.config.colors?.grid || DEFAULT_COLORS.grid,hex => save({ ...this.config.separate_meter, color:hex }))}
     </details>`;
   }
   private energy() {
@@ -210,7 +228,7 @@ class EnergyFlowEditor extends LitElement {
       number('battery_capacity', 'ed_capacity', { min:0.1, max:1000, step:'any', unit_of_measurement:'kWh' }),
       number('battery_reserve', 'ed_reserve', { min:0, max:99, step:1 }),
       select('layout', 'ed_layout', [['normal', 'ed_layout_normal'], ['compact', 'ed_layout_compact']]),
-      toggle('show_header', 'ed_show_header'), toggle('show_sources', 'ed_show_sources'), toggle('show_solar', 'ed_show_solar'), toggle('show_energy', 'ed_show_energy'), toggle('show_consumers', 'ed_show_consumers'), toggle('show_top_consumers', 'ed_show_top_consumers'),
+      toggle('show_header', 'ed_show_header'), toggle('show_sources', 'ed_show_sources'), toggle('show_solar', 'ed_show_solar'), toggle('show_separate_meter', 'ed_show_separate'), toggle('show_energy', 'ed_show_energy'), toggle('show_consumers', 'ed_show_consumers'), toggle('show_top_consumers', 'ed_show_top_consumers'),
       select('animation_mode', 'ed_animation', [['auto', 'ed_animation_auto'], ['on', 'ed_animation_on'], ['off', 'ed_animation_off']]),
       number('animation_power_max', 'ed_animation_max', { min:100, max:1000000, step:100, unit_of_measurement:'W' }),
       toggle('sort_by_power', 'ed_sort'),
@@ -227,7 +245,7 @@ class EnergyFlowEditor extends LitElement {
       <details><summary>${l.text('ed_colors')}</summary><p>${l.text('ed_colors_hint')}</p>
         ${colors.map(([key, label]) => this.sourceColor(key, l.text(label)))}
       </details>
-      ${this.plants()}${this.source('grid')}${this.source('battery')}${this.energy()}
+      ${this.plants()}${this.source('grid')}${this.source('battery')}${this.separateMeter()}${this.energy()}
       <h3>${l.text('consumers')}</h3><p>${l.text('ed_consumers_hint')}</p>
       ${this.deviceList('consumers','consumer',[this.entity('entity',l.text('ed_consumer_sensor')),{name:'name',label:l.text('ed_consumer_name'),selector:{text:{}}},{name:'icon',label:l.text('ed_consumer_icon'),selector:{icon:{}}}],() => this.config.colors?.consumers || DEFAULT_COLORS.consumers,l.text('ed_add_consumer'))}
       <p>${l.text('ed_units_hint')}</p>

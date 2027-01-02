@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { energyToday, EnergyStatistics, type Changes } from './energy';
+import { energyMeters, energyToday, EnergyStatistics, type Changes } from './energy';
 import type { CardConfig, Hass } from './power';
 const type='custom:energy-flow-card';
 const full:CardConfig={type,solar_entity:'pv',grid:{entity:'net'},battery:{entity:'bat'},energy:{solar:'s',grid_import:['day','night'],grid_export:'e',battery_charge:'c',battery_discharge:'d'}};
@@ -40,6 +40,15 @@ describe('meters of several solar plants',()=>{
     expect(energyToday({type,solar_sources:plants,energy},{e1:10,e2:2,in:1,out:4})).toMatchObject({values:{solar:12},home:9,missing:[]});
     expect(energyToday({type,solar_sources:plants,energy:{...energy,solar:'s'}},{s:20,e1:10,e2:2,in:1,out:4}).values.solar).toBe(20);
     expect(energyToday({type,solar_sources:[...plants,{entity:'b2'}],energy},{e1:10,e2:2,in:1,out:4})).toMatchObject({missing:['solar'],home:null});
+  });
+});
+
+describe('the energy of a separate meter',()=>{
+  const separate_meter={entity:'pump',energy:'night'};
+  it('is taken out of the grid import it is often listed in',()=>{
+    expect(energyToday({...full,separate_meter},{s:20,day:2,night:9,e:5,c:4,d:3})).toMatchObject({values:{grid_import:2},home:16});
+    expect(energyToday({...full,energy:{...full.energy,grid_import:'night'},separate_meter},{})).toMatchObject({missing:['grid_import']});
+    expect(energyMeters({...full,separate_meter:{entity:'pump',energy:'own'}})).toEqual(full.energy);
   });
 });
 

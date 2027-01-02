@@ -10,6 +10,8 @@ export interface FlowConfig { entity?: string; import_entity?: string; export_en
 export interface Consumer { entity: string; name?: string; icon?: string; color?: string }
 /** One of several solar plants. `energy` is its meter in kWh, `peak` its size in kWp. */
 export interface SolarSource { entity: string; name?: string; color?: string; energy?: string; peak?: number }
+/** A device with its own grid connection, which the home's grid sensor does not see. */
+export interface SeparateMeter { entity?: string; name?: string; icon?: string; color?: string; energy?: string }
 export interface CardConfig {
   type: string; title?: string; solar_entity?: string; solar_sources?: SolarSource[]; grid?: FlowConfig; battery?: FlowConfig;
   battery_soc_low?: number; battery_soc_high?: number;
@@ -19,6 +21,7 @@ export interface CardConfig {
   layout?: 'normal' | 'compact';
   show_header?: boolean; show_sources?: boolean; show_consumers?: boolean; show_energy?: boolean; show_top_consumers?: boolean; show_solar?: boolean;
   energy?: EnergyConfig;
+  separate_meter?: SeparateMeter; show_separate_meter?: boolean;
   /** Usable capacity in kWh and the share in % that is never discharged. */
   battery_capacity?: number; battery_reserve?: number;
 }
@@ -56,17 +59,22 @@ export function isSunLow(hass: Hass) {
   const sun = hass.states['sun.sun'];
   return sun?.state === 'below_horizon' || (typeof sun?.attributes.elevation === 'number' && sun.attributes.elevation < 10);
 }
+export const separateMeter = ({ separate_meter: meter }: CardConfig) => meter?.entity ? { ...meter, entity: meter.entity } : undefined;
 /** Every entity whose state can change what the card shows. */
 export function configuredEntities(config: CardConfig): string[] {
   const { grid, battery } = config;
   return [
-    ...(solarSources(config).length ? solarSources(config).map(s => s.entity) : [config.solar_entity]), config.battery_soc_entity,
+    ...(solarSources(config).length ? solarSources(config).map(s => s.entity) : [config.solar_entity]), config.battery_soc_entity, separateMeter(config)?.entity,
     grid?.entity, grid?.import_entity, grid?.export_entity,
     battery?.entity, battery?.import_entity, battery?.export_entity,
     ...(config.consumers ?? []).map(c => c.entity),
   ].filter((entity): entity is string => Boolean(entity));
 }
 export function calculate(hass: Hass, config: CardConfig) {
+  const separate = separateMeter(config);
+  const separatePower = watts(hass, separate?.entity);
+  // Supplied by the grid alone, so it takes no part in the home's balance.
+  const meter = separate && { ...separate, power: separatePower === null ? null : Math.max(0, separatePower) };
   const plants = solarSources(config).map(source => {
     const value = watts(hass, source.entity);
     return { ...source, power: value !== null ? Math.max(0, value) : isSunLow(hass) ? 0 : null };
@@ -97,7 +105,7 @@ export function calculate(hass: Hass, config: CardConfig) {
     { key: 'battery', configured: isFlowConfigured(config.battery), color: 'var(--ef-battery)', power: supply ? home * (battery?.incoming ?? 0) / supply : 0 }
   ];
   const sources = allSources.filter(source => source.configured);
-  return { solar, plants, grid, battery, home, consumers, other, mismatch, sources };
+  return { solar, plants, meter, grid, battery, home, consumers, other, mismatch, sources };
 }
 export function formatPower(n: number | null, l: Localizer = localizer()): string {
   return n === null ? l.text('unavailable') : Math.abs(n) >= 1000 ? `${l.number(n / 1000, 2)} kW` : `${l.number(Math.round(n))} W`;

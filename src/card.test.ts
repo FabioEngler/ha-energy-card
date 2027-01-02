@@ -414,6 +414,17 @@ describe('card and editor integration',()=>{
     expect(form.el.data).toMatchObject({battery_capacity:7.7});
     form.change({title:'b'});expect(saved()).toMatchObject({title:'b',battery_capacity:7.7});
   });
+  it('edits and removes the separate meter',async()=>{
+    const {editor,saved}=await generalForm({type:'x',solar_entity:'solar'});
+    const section=()=>Array.from(editor.shadowRoot!.querySelectorAll('details')).find(el=>el.querySelector('summary')!.textContent==='Separate meter')!;
+    const send=(value:unknown)=>{section().querySelector('ha-form')!.dispatchEvent(new CustomEvent('value-changed',{detail:{value}}));return editor.updateComplete;};
+    await send({entity:'pump',name:'Heat pump',icon:'',energy:undefined});
+    expect(saved()).toEqual({type:'x',solar_entity:'solar',separate_meter:{entity:'pump',name:'Heat pump'}});
+    const hex=()=>section().querySelector('#hex-separate') as HTMLInputElement;
+    hex().value='#abcdef';hex().dispatchEvent(new Event('change'));await editor.updateComplete;expect(saved()!.separate_meter!.color).toBe('#abcdef');
+    hex().value='';hex().dispatchEvent(new Event('change'));await editor.updateComplete;expect(saved()!.separate_meter).not.toHaveProperty('color');
+    await send({entity:'',name:''});expect(saved()).toEqual({type:'x',solar_entity:'solar'});
+  });
   it('edits solar plants without saving what the card rejects',async()=>{
     const {editor,saved}=await generalForm({type:'x',solar_entity:'solar',solar_sources:[{entity:'a'}]});
     const list=()=>Array.from(editor.shadowRoot!.querySelectorAll('details')).find(el=>el.querySelector('summary')!.textContent==='Solar plants')!;
@@ -520,6 +531,30 @@ describe('card and editor integration',()=>{
       expect(root.querySelector('.plant-ring')).toBeNull();
       const hidden=await show({roof:1,b1:1,b2:1,grid:0,battery:0},{solar_sources,show_solar:false});expect(hidden.root.querySelector('.plants')).toBeNull();
       const single=await show({solar:3000,grid:0,battery:0});expect(single.root.querySelector('.plants,.plant-ring')).toBeNull();
+    });
+    it('shows a device on a separate meter below the grid and outside the home',async()=>{
+      const config={separate_meter:{entity:'pump',name:'Heat pump',energy:'kwh'},consumers:[{entity:'pump'},{entity:'oven',name:'Oven'}]};
+      const values={solar:2000,grid:0,battery:0,pump:1800,oven:500};
+      const {root,send,node}=await show(values,config);
+      const circle=()=>root.querySelector('.top-consumer.separate')!;
+      expect(node('Home').getAttribute('aria-label')).toContain('2.00 kW');
+      expect(circle().getAttribute('aria-label')).toContain('Heat pump: 1.80 kW');
+      expect(root.querySelector('[data-flow="meter-flow"]')!.classList.contains('active')).toBe(true);
+      // The grid supplies the device even while the house meter stands still.
+      expect(node('Grid').classList.contains('idle')).toBe(false);expect(node('Grid').textContent).toContain('House meter');
+      // Listed as a consumer as well, it would be subtracted from a total that does not contain it.
+      expect(Array.from(root.querySelectorAll('.consumers .device-name')).map(el=>el.textContent)).toEqual(['Oven','Other consumption']);
+      const row=root.querySelector<HTMLElement>('.separate-meter button')!;
+      expect(row.textContent).toContain('1.80 kW');expect(row.textContent).toContain('Today');
+      const opened:string[]=[];root.host.addEventListener('hass-more-info',e=>opened.push((e as CustomEvent).detail.entityId));
+      row.click();(circle() as HTMLElement).click();expect(opened).toEqual(['pump','pump']);
+      await send({...values,pump:0});expect(node('Grid').classList.contains('idle')).toBe(true);expect(circle().classList.contains('idle-consumer')).toBe(true);
+      await send({...values,pump:'unavailable'});expect(circle().textContent).toContain('—');expect(row.textContent).toContain('Unavailable');
+      expect(node('Home').getAttribute('aria-label')).toContain('2.00 kW');
+      const hidden=await show(values,{...config,show_separate_meter:false});
+      expect(hidden.root.querySelector('.separate-meter')).toBeNull();expect(hidden.root.querySelector('.top-consumer.separate')).not.toBeNull();
+      const unset=await show(values,{separate_meter:{name:'Not chosen yet'}});expect(unset.root.querySelector('.separate,.separate-meter')).toBeNull();
+      expect(()=>(document.createElement('energy-flow-card') as Card).setConfig({type:'x',separate_meter:{entity:'a',color:'red'}})).toThrow();
     });
     it('rejects incomplete solar plants',()=>{
       const card=document.createElement('energy-flow-card') as Card;

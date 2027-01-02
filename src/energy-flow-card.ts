@@ -1,7 +1,7 @@
 import { DEFAULT_COLORS, isHexColor, plantColor, type ColorKey } from './colors';
 import { LitElement, html, css, svg, nothing, type PropertyValues } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { calculate, configuredEntities, formatPower, isFlowConfigured, isSolarConfigured, isSunLow, solarSources, type CardConfig, type Hass } from './power';
+import { calculate, configuredEntities, formatPower, isFlowConfigured, isSolarConfigured, isSunLow, separateMeter, solarSources, type CardConfig, type Hass } from './power';
 import { batteryAppearance, batterySocBand, connectionStatus, formatShare, isIdle, solarIcon, stateOfCharge } from './presentation';
 import { BalanceGracePeriod } from './balance';
 import { FlowAnimator, FLOW_GEOMETRY, type ConsumerFlowId, type ConsumerFlows, type FlowId, type Line } from './flow-animator';
@@ -32,6 +32,7 @@ const SOLAR_Y = 120;
 const CENTER_Y = 250;
 const BATTERY_Y = 380;
 const HOME_X = 420;
+const GRID_X = 100;
 
 interface NodeOptions {
   entity?: string;
@@ -150,6 +151,7 @@ class EnergyFlowCard extends LitElement {
     this.energyStatistics.sync(this.hass, [...new Set([
       ...(this.config.show_energy === false ? [] : allEnergyIds(energyMeters(this.config))),
       ...(this.config.show_solar === false ? [] : solarSources(this.config).flatMap(plant => plant.energy || [])),
+      ...(this.config.show_separate_meter === false ? [] : [separateMeter(this.config)?.energy ?? []].flat()),
     ])]);
     if (this.reading.recheckIn > 0 && this.isConnected) {
       this.balanceTimer = setTimeout(() => {
@@ -198,6 +200,7 @@ class EnergyFlowCard extends LitElement {
       if (!(Object.hasOwn(DEFAULT_COLORS,key)) || (value && !isHexColor(value))) throw new Error('Colors must be hex codes such as #33AABB');
     }
     if (config.consumers?.some(c => c.color && !isHexColor(c.color))) throw new Error('Consumer colors must be hex codes such as #33AABB');
+    if (config.separate_meter?.color && !isHexColor(config.separate_meter.color)) throw new Error('The separate meter color must be a hex code such as #33AABB');
     for (const key of Object.keys(DEFAULT_COLORS) as ColorKey[]) {
       const value=config.colors?.[key];
       if (value) this.style.setProperty(`--ef-${key}`,value);
@@ -207,7 +210,8 @@ class EnergyFlowCard extends LitElement {
     this.balanceGrace.reset();
     this.batteryPower.reset();
     this.topConsumers.reset();
-    this.config = { ...config, consumers: config.consumers ?? [] };
+    // A device behind a separate meter cannot be part of the home's consumption as well.
+    this.config = { ...config, consumers: (config.consumers ?? []).filter(c => c.entity !== config.separate_meter?.entity) };
   }
   /** Estimated height in units of 50 px for masonry dashboards. */
   getCardSize() {
@@ -216,6 +220,7 @@ class EnergyFlowCard extends LitElement {
     return (c?.show_header === false ? 0 : 1) + (compact ? 7 : 9) + (c?.show_sources === false ? 0 : 2)
       + (c?.show_energy === false || !c || !allEnergyIds(energyMeters(c)).length ? 0 : 3)
       + (!c || c.show_solar === false || !solarSources(c).length ? 0 : 1 + Math.ceil(solarSources(c).length / 2) * 1.5)
+      + (!c || c.show_separate_meter === false || !separateMeter(c) ? 0 : 2)
       + (c?.show_consumers === false ? 0 : 2 + (c?.consumers?.length ?? 0));
   }
   /** Sections dashboards; fewer than 9 of 12 columns would clip the diagram. */
@@ -285,7 +290,7 @@ class EnergyFlowCard extends LitElement {
   private nodeRadius(home = false) {
     return Math.max(home ? 64 : 52, (home ? 48 : 42) * this.diagramScale);
   }
-  /** The circle of a top consumer: above the home in line with solar, or below in line with the battery. */
+  /** The circle of a top consumer: above the home in line with solar, or below in line with the battery. A separate meter mirrors the latter below the grid. */
   private consumerPlace(index: number) {
     const r = Math.max(36, 28 * this.diagramScale);
     const battery = this.nodeRadius() + (this.config.battery_soc_entity ? OUTLINE_RING_EDGE : 0);
@@ -293,24 +298,28 @@ class EnergyFlowCard extends LitElement {
   }
   private consumerFlows(): ConsumerFlows {
     const home = this.nodeRadius(true) + HOME_RING_EDGE;
-    return Object.fromEntries(this.top.flatMap((device, index) => {
+    const meter = this.reading?.meter;
+    const below = this.consumerPlace(1);
+    const meterFlow: ConsumerFlows = meter && isFlowConfigured(this.config.grid)
+      ? { 'meter-flow': { line: { x1: GRID_X, y1: CENTER_Y + this.nodeRadius(), x2: GRID_X, y2: below.y - below.r }, power: meter.power ?? 0 } } : {};
+    return Object.assign(meterFlow, Object.fromEntries(this.top.flatMap((device, index) => {
       if (!device) return [];
       const { r, y } = this.consumerPlace(index);
       const line = index === 0 ? { x1: HOME_X, y1: CENTER_Y - home, x2: HOME_X, y2: y + r } : { x1: HOME_X, y1: CENTER_Y + home, x2: HOME_X, y2: y - r };
       return [[`consumer-${index}`, { line, power: device.power }]];
-    }));
+    })));
   }
   /** HTML instead of SVG: entity icons work everywhere, and long names end with an ellipsis. */
-  private topConsumer(device: NonNullable<ReturnType<TopConsumers['update']>[number]>, index: number, top: number, height: number) {
+  private topConsumer(device: { entity: string; name?: string; icon?: string; color?: string; power: number | null }, index: number, top: number, height: number, separate = false) {
     const { r, y } = this.consumerPlace(index);
     const l = this.l;
     const name = this.consumerName(device);
     // Below, the battery's status text needs the space on the left.
     const label = 2 * (index === 0 || !isFlowConfigured(this.config.battery) ? 96 : Math.min(96, 156 - 63 * this.diagramScale));
-    const power = device.power >= 1000 ? `${l.number(device.power / 1000, 1)} kW` : formatPower(device.power, l);
-    return html`<button type="button" class=${`top-consumer interactive ${index === 0 ? 'above' : 'below'}`} title=${name}
+    const power = device.power === null ? '—' : device.power >= 1000 ? `${l.number(device.power / 1000, 1)} kW` : formatPower(device.power, l);
+    return html`<button type="button" class=${`top-consumer interactive ${index === 0 ? 'above' : 'below'} ${separate ? 'separate' : ''} ${isIdle(device.power) ? 'idle-consumer' : ''}`} title=${name}
       aria-label=${`${name}: ${formatPower(device.power, l)}. ${l.text('open_details')}`} @click=${() => this.moreInfo(device.entity)}
-      style=${`left:${HOME_X / 5.2}%;top:${(y - top) / height * 100}%;width:${r / 2.6}%;--consumer-color:${device.color || 'var(--ef-consumers)'}`}>
+      style=${`left:${(separate ? GRID_X : HOME_X) / 5.2}%;top:${(y - top) / height * 100}%;width:${r / 2.6}%;--consumer-color:${device.color || (separate ? 'var(--ef-grid)' : 'var(--ef-consumers)')}`}>
       ${this.consumerIcon(device)}<strong>${power}</strong><span class="top-name" style=${`width:${label / r * 50}%`}>${name}</span></button>`;
   }
   private consumerName(device: { entity: string; name?: string }) {
@@ -333,6 +342,11 @@ class EnergyFlowCard extends LitElement {
     const consumers = this.config.show_top_consumers === false ? 0 : Math.min(TOP_CONSUMERS, this.config.consumers?.length ?? 0);
     if (consumers > 0) { const { r, y } = this.consumerPlace(0); top = Math.min(top, y - r - 28 * scale); }
     if (consumers > 1) { const { r, y } = this.consumerPlace(1); bottom = Math.max(bottom, y + r + 28 * scale); }
+    if (separateMeter(this.config)) {
+      const { r, y } = this.consumerPlace(1);
+      bottom = Math.max(bottom, y + r + 28 * scale);
+      if (isFlowConfigured(this.config.grid)) top = Math.min(top, CENTER_Y - this.nodeRadius() - 30 * scale);
+    }
     return { top, height: bottom - top };
   }
   private node(x: number, y: number, icon: string, label: string, power: number | null, color: string, sub?: string, labelAbove = false, options: NodeOptions = {}) {
@@ -373,7 +387,7 @@ class EnergyFlowCard extends LitElement {
     const batteryPresent = isFlowConfigured(c.battery);
     if (!solarPresent && !gridPresent && !batteryPresent) return html`<ha-card><div class="empty">${l.text('empty')}</div></ha-card>`;
     const status = connectionStatus(this.hass.connected !== false, m.updating, m.home);
-    const nodeNames = [solarPresent && l.text('solar'), gridPresent && l.text('grid'), batteryPresent && l.text('battery'), l.text('home')].filter(Boolean).join(', ');
+    const nodeNames = [solarPresent && l.text('solar'), gridPresent && l.text('grid'), batteryPresent && l.text('battery'), l.text('home'), m.meter && this.consumerName(m.meter)].filter(Boolean).join(', ');
     const statusBadge = html`<span class=${`live ${status === 'live' ? '' : 'not-live'}`}><i></i>${l.text(`status_${status}`)}</span>`;
     const updatingHint = m.home === null ? l.text('updating_waiting') : l.text('updating_held');
     const soc = stateOfCharge(this.hass, c.battery_soc_entity);
@@ -388,7 +402,9 @@ class EnergyFlowCard extends LitElement {
     const batteryEntity = c.battery?.entity || (batteryNet !== null && batteryNet < -1 ? c.battery?.export_entity || c.battery?.import_entity : c.battery?.import_entity || c.battery?.export_entity) || c.battery_soc_entity;
     const today = c.show_energy === false ? nothing : this.today();
     const plants = c.show_solar === false || !m.plants.length ? nothing : this.solarPlants();
-    const wide = this.wide && (today !== nothing || plants !== nothing || c.show_consumers !== false);
+    const separate = c.show_separate_meter === false || !m.meter ? nothing : this.separateMeter(m.meter);
+    const meterRuns = (m.meter?.power ?? 0) > 1;
+    const wide = this.wide && (today !== nothing || plants !== nothing || separate !== nothing || c.show_consumers !== false);
     const { top, height } = this.viewBox(solarPresent, batteryPresent, compact);
     const consumerFlows = Object.entries(this.consumerFlows()) as [ConsumerFlowId, { line: Line; power: number }][];
     const homeColor = m.sources.reduce<SourceShare | undefined>((top, s) => s.power > (top?.power ?? 0) ? s : top, undefined)?.color ?? 'var(--ef-home)';
@@ -402,21 +418,21 @@ class EnergyFlowCard extends LitElement {
         ${gridPresent ? this.connection('grid-flow', gridNet, 'var(--ef-grid)') : nothing}
         ${batteryPresent ? this.connection('battery-flow', batteryNet, 'var(--ef-battery)') : nothing}
         ${this.connection('home-flow', m.home, homeColor, m.sources)}
-        ${consumerFlows.map(([id, flow]) => this.connection(id, flow.power, this.top[Number(id.at(-1))]?.color || 'var(--ef-consumers)', [], flow.line))}
+        ${consumerFlows.map(([id, flow]) => this.connection(id, flow.power, id === 'meter-flow' ? 'var(--ef-grid)' : this.top[Number(id.at(-1))]?.color || 'var(--ef-consumers)', [], flow.line))}
         <circle cx="260" cy="250" r="13" class="junction-glow" fill="url(#junction-halo)" opacity="0" aria-hidden="true"/>
         <circle cx="260" cy="250" r="3.5" class="junction"/>
         ${solarPresent ? this.node(260, SOLAR_Y, solarIcon(this.hass, m.solar), l.text('solar'), m.solar, 'var(--ef-solar)', l.text(isIdle(m.solar) ? 'idle' : 'production'), true, { entity: solarEntity, idle: isIdle(m.solar), plants: m.plants.length > 1 ? m.plants : undefined }) : nothing}
-        ${gridPresent ? this.node(100, CENTER_Y, 'mdi:transmission-tower', l.text('grid'), gridNet === null ? null : Math.abs(gridNet), 'var(--ef-grid)', l.text(gridNet === null ? 'unavailable' : isIdle(gridNet) ? 'idle' : gridNet < 0 ? 'exporting' : 'importing'), false, { entity: gridEntity, idle: isIdle(gridNet) }) : nothing}
+        ${gridPresent ? this.node(100, CENTER_Y, 'mdi:transmission-tower', l.text('grid'), gridNet === null ? null : Math.abs(gridNet), 'var(--ef-grid)', l.text(gridNet === null ? 'unavailable' : isIdle(gridNet) ? meterRuns ? 'main_meter' : 'idle' : gridNet < 0 ? 'exporting' : 'importing'), Boolean(m.meter), { entity: gridEntity, idle: isIdle(gridNet) && !meterRuns }) : nothing}
         ${this.node(HOME_X, CENTER_Y, 'mdi:home-lightning-bolt-outline', l.text('home'), m.home, 'var(--ef-home)', l.text(m.updating ? 'status_updating' : 'calculated'), false, { home: true, ring: m.sources, homePower: m.home, labelAside: Boolean(this.top[1]) })}
         ${batteryPresent ? this.node(260, BATTERY_Y, battery.icon, l.text('battery'), batteryNet === null ? null : Math.abs(batteryNet), 'var(--ef-battery)', soc !== null ? l.percent(soc) : c.battery_soc_entity ? l.text('soc_missing') : undefined, false, { entity: batteryEntity, batteryStatus: battery.status, batteryLevel: batterySocBand(soc,c.battery_soc_low,c.battery_soc_high), statusLabel: l.text(battery.status), statusDetail: batteryTime, idle: isIdle(batteryNet), charge: c.battery_soc_entity ? { soc, charging: battery.status === 'charging' } : undefined }) : nothing}
-      </svg>${repeat(this.top.flatMap((device, index) => device ? [{ device, index }] : []), ({ device, index }) => `${index} ${device.entity}`, ({ device, index }) => this.topConsumer(device, index, top, height))}</div>
+      </svg>${repeat(this.top.flatMap((device, index) => device ? [{ device, index }] : []), ({ device, index }) => `${index} ${device.entity}`, ({ device, index }) => this.topConsumer(device, index, top, height))}${m.meter ? this.topConsumer(m.meter, 1, top, height, true) : nothing}</div>
       ${c.show_sources === false ? nothing : html`<section class="mix" aria-label=${l.text('sources_label')}>
         <div class="section-title">${l.text('sources_title')} <span>${l.text(m.updating ? 'status_updating' : 'sources_mix')}</span></div>
         <div class="mix-bar">${m.sources.map(s => html`<div style=${`width:${m.home ? s.power / m.home * 100 : 0}%;background:${s.color}`} title=${`${l.text(s.key)}: ${formatPower(s.power, l)}`}></div>`)}</div>
         <div class="legend">${m.sources.map(s => html`<span><i style=${`background:${s.color}`}></i>${l.text(s.key)} <b>${formatPower(s.power, l)}</b></span>`)}</div>
         ${m.updating ? html`<p class="hint" role="status">${updatingHint}</p>` : compact ? nothing : html`<p class="hint">${l.text('sources_hint')}</p>`}
       </section>`}</div>
-      <div class="side">${plants}${today}
+      <div class="side">${plants}${today}${separate}
       ${c.show_consumers === false ? nothing : html`<section class="consumers">
         <div class="section-title">${l.text('consumers')} <span>${l.count('device', m.consumers.length)}</span></div>
         ${repeat(m.consumers, device => device.entity, device => this.consumer(this.consumerName(device), device.power, m.home, { entity: device.entity, icon: device.icon, offline: device.unavailable, color: device.color }))}
@@ -447,6 +463,18 @@ class EnergyFlowCard extends LitElement {
         </button>`;
       })}</div>
       ${withoutStatistics.length ? html`<p class="hint">${l.text('today_no_statistics', { sensors: withoutStatistics.join(', ') })}</p>` : nothing}
+    </section>`;
+  }
+  private separateMeter(meter: NonNullable<ReturnType<typeof calculate>['meter']>) {
+    const l = this.l;
+    const { energy } = meter;
+    return html`<section class="separate-meter">
+      <div class="section-title">${l.text('separate_meter')} <span>${l.text('separate_meter_hint')}</span></div>
+      <button class="consumer interactive" type="button" @click=${() => this.moreInfo(meter.entity)}>
+        <span class="consumer-icon">${this.consumerIcon(meter)}</span>
+        <span class="device"><span class="row"><span class="device-name">${this.consumerName(meter)}</span><strong>${formatPower(meter.power, l)}</strong></span>
+          ${energy ? html`<span class="row"><small>${l.text('today')}</small><small>${this.kwh(this.energyChanges[energy])}</small></span>` : nothing}</span></button>
+      ${energy && energy in this.energyChanges && this.energyChanges[energy] === undefined ? html`<p class="hint">${l.text('today_no_statistics', { sensors: energy })}</p>` : nothing}
     </section>`;
   }
   private today() {
@@ -542,6 +570,7 @@ class EnergyFlowCard extends LitElement {
     .plants { border-top:1px solid var(--divider-color,#333);padding-top:20px; }.plants .tiles { grid-template-columns:repeat(auto-fill,minmax(138px,1fr)); }
     .plants .row { gap:0 6px;align-items:baseline;flex-wrap:wrap; }.plants .row small { min-width:0; }.plants .load { align-items:center; }.plants .track { margin:0; }.plants .tile-label i { width:8px;height:8px; }
     .plant-name { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }.idle-tile strong,.idle-tile .tile-label { opacity:.6; }.plants .no-data strong { font-size:13px;color:var(--warning-color,#e7ac55); }
+    .separate-meter { border-top:1px solid var(--divider-color,#333);padding-top:20px; }.separate-meter .row small { min-width:0; }.idle-consumer { border-color:color-mix(in srgb,var(--consumer-color) 40%,transparent); }.idle-consumer > * { opacity:.5; }
     .today { border-top:1px solid var(--divider-color,#333);padding-top:20px; }
     .tiles { display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px; }
     .tile { box-sizing:border-box;min-width:0;display:flex;flex-direction:column;gap:4px;padding:10px;border:0;border-radius:10px;background:var(--secondary-background-color,rgba(127,127,127,.08));color:inherit;font:inherit;text-align:left; }
@@ -555,7 +584,7 @@ class EnergyFlowCard extends LitElement {
     .compact header { padding:14px 16px 0; }.compact .eyebrow { display:none; }.compact h2 { margin:0;font-size:17px; }
     .compact .diagram-box { max-width:400px;margin:4px auto 10px; }
     .compact section { padding:0 16px 12px; }.compact .section-title { font-size:13px;margin-bottom:8px; }.compact .legend { margin-top:8px;gap:4px 12px; }
-    .compact .consumers,.compact .today,.compact .plants { padding-top:12px; }.compact .tile { padding:7px 9px;gap:2px; }.compact .tile strong { font-size:14px; }.compact .meters { margin-top:10px; }.compact .consumer { min-height:38px;margin:0;padding:5px 0;gap:10px; }.compact .consumer-icon { flex-basis:26px;height:26px;--mdc-icon-size:18px; }
+    .compact .consumers,.compact .today,.compact .plants,.compact .separate-meter { padding-top:12px; }.compact .tile { padding:7px 9px;gap:2px; }.compact .tile strong { font-size:14px; }.compact .meters { margin-top:10px; }.compact .consumer { min-height:38px;margin:0;padding:5px 0;gap:10px; }.compact .consumer-icon { flex-basis:26px;height:26px;--mdc-icon-size:18px; }
     .compact .row strong { font-size:14px; }.compact .track { height:3px;margin-top:3px; }.compact .warning { padding:0 16px 12px; }
     .wide .columns { display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);margin-bottom:12px; }.wide .main { align-self:center; }.wide .side { border-left:1px solid var(--divider-color,#333); }
     .wide .side section:first-child { border-top:0;padding-top:12px; }.wide .main section { padding-bottom:12px; }

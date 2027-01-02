@@ -1,4 +1,4 @@
-import { isFlowConfigured, isSolarConfigured, solarSources, type CardConfig, type Hass } from './power';
+import { isFlowConfigured, isSolarConfigured, separateMeter, solarSources, type CardConfig, type Hass } from './power';
 
 export const ENERGY_KEYS = ['solar', 'grid_import', 'grid_export', 'battery_charge', 'battery_discharge'] as const;
 export type EnergyKey = typeof ENERGY_KEYS[number];
@@ -8,8 +8,15 @@ export type EnergyConfig = Partial<Record<EnergyKey, string | string[]>>;
 export const energyIds = (config: EnergyConfig | undefined, key: EnergyKey): string[] => [config?.[key] ?? []].flat().filter(Boolean);
 export const allEnergyIds = (config?: EnergyConfig): string[] => [...new Set(ENERGY_KEYS.flatMap(key => energyIds(config, key)))];
 
-/** The meters of all plants stand in for a missing solar meter, but never only some of them. */
+/**
+ * The meters of all plants stand in for a missing solar meter, but never only some of them.
+ * A separate meter is often listed as a grid source too, but is not part of the home.
+ */
 export function energyMeters(config: CardConfig): EnergyConfig {
+  const separate = separateMeter(config)?.energy;
+  if (separate && energyIds(config.energy, 'grid_import').includes(separate)) {
+    return energyMeters({ ...config, energy: { ...config.energy, grid_import: energyIds(config.energy, 'grid_import').filter(id => id !== separate) } });
+  }
   const plants = solarSources(config);
   if (energyIds(config.energy, 'solar').length || !plants.length || plants.some(plant => !plant.energy)) return config.energy ?? {};
   return { ...config.energy, solar: plants.map(plant => plant.energy!) };

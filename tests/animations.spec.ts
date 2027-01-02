@@ -414,10 +414,16 @@ test('shows the largest consumers at the home without overlaps on any width',asy
     }
     return problems;
   });
-  for(const width of [320,390,425,600,720,1000]) for(const layout of ['normal','compact'] as const) for(const sources of [{solar_entity:'solar',battery:{entity:'battery'}},{solar_entity:undefined,battery:undefined}]) {
-    await page.setViewportSize({width,height:1000});await configure(page,{layout,battery_capacity:20,...sources});
-    await expect.poll(crowded,{message:`${width} ${layout} ${sources.solar_entity}`}).toEqual([]);
+  for(const width of [320,390,425,600,720,1000]) for(const layout of ['normal','compact'] as const) for(const separate_meter of [undefined,{entity:'small',name:'Wärmepumpe mit langem Namen'}]) for(const sources of [{solar_entity:'solar',battery:{entity:'battery'}},{solar_entity:undefined,battery:undefined}]) {
+    await page.setViewportSize({width,height:1000});await configure(page,{layout,battery_capacity:20,separate_meter,...sources});
+    await expect(top).toHaveCount(separate_meter ? 3 : 2);
+    await expect.poll(crowded,{message:`${width} ${layout} ${sources.solar_entity} ${separate_meter?.name}`}).toEqual([]);
   }
+  // The grid supplies the separate meter directly, in the grid's color.
+  await update(page,{small:11600});await expect(page.locator('[data-flow="meter-flow"]')).toHaveCSS('color','rgb(169, 154, 247)');
+  await expect(particles(page,'meter-flow')).toHaveCount(2);
+  const moving=await snapshot(page,'meter-flow');await page.waitForTimeout(200);expect(await snapshot(page,'meter-flow')).not.toEqual(moving);
+  await configure(page,{separate_meter:undefined});
   // Switching devices off frees the places without resizing the diagram.
   const height=()=>page.locator('.diagram').evaluate(el=>el.getBoundingClientRect().height);
   const before=await height();await update(page,{consumer:0,pump:0,small:0});

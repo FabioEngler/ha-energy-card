@@ -11,9 +11,10 @@ An animated, responsive Home Assistant Lovelace card for **live power**. See sol
 - Battery ring showing the state of charge, with a light running along it while charging.
 - Several solar plants, such as a roof system and balcony plants: one ring segment and one tile per plant, with energy today and utilization.
 - A small green arrow next to the battery power while charging, and a red one while discharging.
+- A device with its own electricity meter, such as a heat pump on a separate tariff: supplied directly by the grid and never counted as home consumption.
 - Idle sources step back, and solar shows a moon after sunset.
 - The two largest running consumers right in the diagram, connected to the home.
-- Two columns on wide cards: diagram on the left, solar plants, energy today, and consumers on the right.
+- Two columns on wide cards: diagram on the left, solar plants, energy today, a separate meter, and consumers on the right.
 - Larger home total with a segmented ring showing the estimated solar/grid/battery mix.
 - iPhone/Safari-compatible native SVG diagram icons and readable text sizes that stay consistent on narrow cards and after rotation.
 - Energy today in kWh with self-sufficiency and self-consumption, read from Home Assistant's own statistics.
@@ -83,7 +84,7 @@ The header shows **Live** only while every configured source delivers a usable r
 
 ## Layout and language
 
-**Layout** switches between **Normal** and **Compact**, which removes spare space and explanatory text. **Show title**, **Show home power sources**, **Show solar plants**, **Show energy today**, **Show consumers**, and **Show top consumers in the diagram** hide parts of the card in either layout. Warnings and any status other than **Live** stay visible even with hidden sections.
+**Layout** switches between **Normal** and **Compact**, which removes spare space and explanatory text. **Show title**, **Show home power sources**, **Show solar plants**, **Show energy today**, **Show separate meter**, **Show consumers**, and **Show top consumers in the diagram** hide parts of the card in either layout. Warnings and any status other than **Live** stay visible even with hidden sections.
 
 ```yaml
 layout: compact
@@ -91,13 +92,14 @@ show_header: false
 show_sources: true
 show_solar: true
 show_energy: true
+show_separate_meter: true
 show_consumers: true
 show_top_consumers: true
 ```
 
 Texts and numbers follow your Home Assistant user profile. German and English are included; other languages use English texts with their own number format.
 
-From a card width of about 700 px, solar plants, energy today, and consumers move next to the diagram in both layouts. No setting is needed; in a sections dashboard, widen the card or its section. A card without any of those sections keeps a single column.
+From a card width of about 700 px, solar plants, energy today, the separate meter, and consumers move next to the diagram in both layouts. No setting is needed; in a sections dashboard, widen the card or its section. A card without any of those sections keeps a single column.
 
 ## Automatic sensor detection
 
@@ -128,6 +130,25 @@ The card adds the plants up. **Do not add a sensor that already contains their t
 The ring around Solar shows each plant's share of the current power. With its peak power, a plant also shows how much of it is being delivered. If all plants have an energy meter and **Energy today** has no solar meter, their sum is used there.
 
 Many small inverters switch off in the dark. While `sun.sun` is below the horizon or lower than 10°, a listed plant without a reading counts as 0 W. Higher sun means an outage: the plant shows **Unavailable** and the card is marked **Incomplete**, because the total would be too low. Without the `sun.sun` entity, a missing reading always counts as an outage.
+
+## Separate electricity meter
+
+Use **Separate meter** in the visual editor for a device with its own grid connection and meter, which your grid sensor does **not** see. A typical example is a heat pump on its own tariff.
+
+```yaml
+separate_meter:
+  entity: sensor.heat_pump_power
+  name: Heat pump
+  icon: mdi:heat-pump-outline     # optional
+  color: "#A99AF7"                # optional
+  energy: sensor.heat_pump_energy # optional, kWh today
+```
+
+The device appears below the grid with its own line, and in its own section with today's energy. It is not part of home consumption, the source mix, self-sufficiency, or self-consumption. While only this device draws power, the grid shows **House meter** with 0 W: the grid circle always shows your main meter.
+
+To avoid counting the device twice, the card ignores it in the consumer list, and ignores its energy meter among the grid import meters, where the energy dashboard often lists it.
+
+If your grid sensor already includes the device, as with a cascaded meter, add it as a normal consumer instead.
 
 ## Energy today
 

@@ -82,3 +82,18 @@ describe('several solar plants', () => {
     expect(calculate(at({ roof: '500', b1: '-3' }, day), config).solar).toBe(500);
   });
 });
+describe('a separate meter', () => {
+  const values = { solar: 3000, import: 0, export: 1000, discharge: 0, charge: 500, oven: 200, car: 0, pump: 1800 };
+  const separate: CardConfig = { ...config, separate_meter: { entity: 'pump', energy: 'kwh' } };
+  it('is read but never changes the balance of the home', () => {
+    const { meter, ...rest } = calculate(hass(values), separate);
+    const { meter: none, ...without } = calculate(hass(values), config);
+    expect(meter).toEqual({ entity: 'pump', energy: 'kwh', power: 1800 });
+    expect(none).toBeUndefined(); expect(rest).toEqual(without);
+    expect(configuredEntities(separate)).toContain('pump');
+  });
+  it('can fail without hiding the home total', () => {
+    const reading = calculate(hass({ ...values, pump: 'unavailable' }), separate);
+    expect(reading.meter!.power).toBeNull(); expect(reading.home).toBe(1500);
+  });
+});
