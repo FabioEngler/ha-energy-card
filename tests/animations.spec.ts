@@ -125,7 +125,8 @@ test('compact layout is much shorter and keeps German labels inside their nodes'
     await configure(page,{layout:'normal',battery_capacity:20,energy:{solar:'pv',grid_import:'in',grid_export:'out',battery_charge:'c',battery_discharge:'d'}});await update(page,{solar:12345,battery:500});
     const normal=await height();
     await configure(page,{layout:'compact'});
-    expect(await height()).toBeLessThan(normal*.85);
+    // Side by side, the normal layout has no spare space around the diagram either.
+    expect(await height()).toBeLessThan(normal*(width>=700 ? .9 : .85));
     await expect(page.locator('.tile')).toHaveCount(6);
     expect(await page.locator('.tile').evaluateAll(tiles=>tiles.every(tile=>tile.scrollWidth<=tile.clientWidth))).toBe(true);
     for(const battery of [500,'unavailable']) {
@@ -359,6 +360,34 @@ test('uses two columns only when wide enough and only with content for the secon
   expect(errors).toEqual([]);
 });
 
+test('fills up to three columns evenly and returns to one',async({page})=>{
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(String(error)));
+  const consumers=['consumer','pump','c3','c4','c5','c6'].map(entity=>({entity}));
+  await configure(page,{animation:false,consumers,separate_meter:{entity:'heat'},energy:{solar:'e1',grid_import:'e2',grid_export:'e3',battery_charge:'e4',battery_discharge:'e5'},
+    solar_sources:['solar','b1','b2','b3'].map((entity,i)=>({entity,name:`Wechselrichter ${i} mit langem Namen`}))});
+  await update(page,{b1:400,b2:200,b3:100,c3:10,c4:0,c5:0,c6:0,heat:900});
+  const layout=()=>page.locator('energy-flow-card').evaluate(el=>{
+    const columns=Array.from(el.shadowRoot!.querySelectorAll('.columns > *')),box=(e:Element)=>e.getBoundingClientRect();
+    return {
+      beside:new Set(columns.map(c=>Math.round(box(c).left))).size,
+      sections:columns.map(c=>Array.from(c.querySelectorAll('section')).map(s=>s.className)),
+      free:Math.max(...columns.map(c=>box(c).bottom-box(c.lastElementChild!).bottom)),
+      lonely:Array.from(el.shadowRoot!.querySelectorAll('.tiles')).some(t=>{const rows=Array.from(t.children).map(c=>Math.round(box(c).top)),last=rows.filter(y=>y===rows.at(-1)).length;return last!==rows.filter(y=>y===rows[0]).length;}),
+      overflow:document.documentElement.scrollWidth>innerWidth || Array.from(el.shadowRoot!.querySelectorAll('.tile,.meter,.section-title')).some(e=>e.scrollWidth>e.clientWidth+1),
+    };
+  });
+  const three=[['mix'],['plants','today','separate-meter'],['consumers']],two=[['mix','plants'],['today','separate-meter','consumers']];
+  // A card across 36 grid columns of a sections dashboard is at least about 1024 px wide.
+  for(const width of [1024,1280,1560]) {
+    await page.setViewportSize({width,height:1000});
+    await expect.poll(layout,{message:String(width)}).toMatchObject({beside:3,sections:three,lonely:false,overflow:false});
+  }
+  await page.setViewportSize({width:1280,height:1000});await expect.poll(async()=>(await layout()).free).toBeLessThan(130);
+  await page.setViewportSize({width:830,height:1000});await expect.poll(layout).toMatchObject({beside:2,sections:two,lonely:false,overflow:false});expect((await layout()).free).toBeLessThan(130);
+  await page.setViewportSize({width:390,height:1000});await expect.poll(layout).toMatchObject({beside:1,lonely:false,overflow:false});
+  expect(errors).toEqual([]);
+});
+
 test('shows several solar plants and a battery arrow inside its node on any width',async({page})=>{
   await configure(page,{solar_sources:[{entity:'solar',name:'Dachanlage mit langem Namen',peak:8},{entity:'b1',name:'Balkon'},{entity:'b2',name:'Garage',peak:.8}]});
   await update(page,{solar:3000,b1:400,b2:200,grid:-900,battery:-12500});
@@ -399,6 +428,8 @@ test('shows the largest consumers at the home without overlaps on any width',asy
     const root=el.shadowRoot!,problems:string[]=[],box=root.querySelector('.diagram')!.getBoundingClientRect();
     const circle=(e:Element)=>{const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,r:r.width/2};};
     const nodes=Array.from(root.querySelectorAll('.flow-node')).map(n=>circle(n.querySelector('.backing')??n.querySelector('.node')!));
+    const home=circle(root.querySelector('.home-node .node')!);
+    for(const c of Array.from(root.querySelectorAll('.top-consumer:not(.separate)')).map(circle)) if(Math.abs(c.x-home.x)>1) problems.push(`off the line by ${c.x-home.x}`);
     const labels=Array.from(root.querySelectorAll('.flow-node .label,.battery-status-label'));
     for(const button of Array.from(root.querySelectorAll('.top-consumer'))) {
       const c=circle(button),name=button.querySelector('.top-name')!.getBoundingClientRect(),value=button.querySelector('strong')!.getBoundingClientRect();
@@ -414,7 +445,7 @@ test('shows the largest consumers at the home without overlaps on any width',asy
     }
     return problems;
   });
-  for(const width of [320,390,425,600,720,1000]) for(const layout of ['normal','compact'] as const) for(const separate_meter of [undefined,{entity:'small',name:'Wärmepumpe mit langem Namen'}]) for(const sources of [{solar_entity:'solar',battery:{entity:'battery'}},{solar_entity:undefined,battery:undefined}]) {
+  for(const width of [320,390,425,600,720,1000,1400]) for(const layout of ['normal','compact'] as const) for(const separate_meter of [undefined,{entity:'small',name:'Wärmepumpe mit langem Namen'}]) for(const sources of [{solar_entity:'solar',battery:{entity:'battery'}},{solar_entity:undefined,battery:undefined}]) {
     await page.setViewportSize({width,height:1000});await configure(page,{layout,battery_capacity:20,separate_meter,...sources});
     await expect(top).toHaveCount(separate_meter ? 3 : 2);
     await expect.poll(crowded,{message:`${width} ${layout} ${sources.solar_entity} ${separate_meter?.name}`}).toEqual([]);

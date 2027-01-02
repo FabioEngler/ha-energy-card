@@ -1219,6 +1219,39 @@ function mergeSuggestion(config, suggestion) {
     return { config: next, added, ambiguous: suggestion.ambiguous.filter(kind => missing[kind]) };
 }
 
+/**
+ * Distributes sections, in their order, over columns so that the tallest column is as
+ * short as possible. The first column already holds the diagram; every other column
+ * gets at least one section. Returns the sections of each column as [from, to).
+ */
+function balanceColumns(heights, columns, first) {
+    const count = Math.max(1, Math.min(columns, heights.length + 1));
+    const sum = (from, to) => heights.slice(from, to).reduce((a, b) => a + b, 0);
+    const fill = (column, from) => {
+        const base = column === 0 ? first : 0;
+        const remaining = count - column - 1;
+        if (!remaining)
+            return { tallest: base + sum(from, heights.length), ranges: [[from, heights.length]] };
+        let best;
+        for (let to = column === 0 ? from : from + 1; to <= heights.length - remaining; to++) {
+            const rest = fill(column + 1, to);
+            const tallest = Math.max(base + sum(from, to), rest.tallest);
+            if (!best || tallest < best.tallest)
+                best = { tallest, ranges: [[from, to], ...rest.ranges] };
+        }
+        return best;
+    };
+    return fill(0, 0).ranges;
+}
+/** Column count for a card width. Leaving a layout takes a narrower card than entering it. */
+function columnsFor(width, current) {
+    // A page scrollbar comes and goes with the card's height; it must not switch the layout back and forth.
+    const from = (columns, start) => width >= (current >= columns ? start - 30 : start);
+    return from(3, 1000) ? 3 : from(2, 700) ? 2 : 1;
+}
+/** Never leaves a single tile alone in its row for the usual two to six tiles. */
+const tileWidth = (count) => count === 2 || count === 4 ? '34%' : '26%';
+
 const NUMBER_DEFAULTS = { battery_soc_low: 20, battery_soc_high: 80, battery_capacity: undefined, battery_reserve: 0, animation_power_max: DEFAULT_ANIMATION_POWER_MAX };
 const NUMBER_KEYS = Object.keys(NUMBER_DEFAULTS);
 /** What the card does when a setting is absent; shown in the form but not written. */
@@ -1500,10 +1533,6 @@ const HOME_RING_EDGE = HOME_RING_OFFSET + 2;
 // solar plants: 2 units away, 6 units wide.
 const OUTLINE_RING_OFFSET = 2;
 const OUTLINE_RING_EDGE = OUTLINE_RING_OFFSET + 3;
-// Two columns from this card width. The gap keeps a page scrollbar, which can
-// come and go with the card's height, from switching the layout back and forth.
-const WIDE_FROM = 700;
-const WIDE_UNTIL = 670;
 // More would overlap on the short lines from the home to its consumers.
 const SHORT_LINE_PARTICLES = 2;
 const DIAGRAM_HEIGHT = 540;
@@ -1524,15 +1553,16 @@ class EnergyFlowCard extends i$2 {
         this.top = [];
         this.averageBatteryPower = null;
         this.diagramScale = 1;
-        this.wide = false;
+        /** Columns the card's width allows; fewer are used without enough sections. */
+        this.columnCount = 1;
         this.observedWidth = -1;
     }
-    static { this.properties = { hass: { attribute: false }, config: { state: true }, diagramScale: { state: true }, wide: { state: true }, energyChanges: { state: true } }; }
+    static { this.properties = { hass: { attribute: false }, config: { state: true }, diagramScale: { state: true }, columnCount: { state: true }, energyChanges: { state: true } }; }
     get l() { return localizer(this.hass); }
     updateLayout() {
         const width = this.getBoundingClientRect().width;
         if (width)
-            this.wide = width >= (this.wide ? WIDE_UNTIL : WIDE_FROM);
+            this.columnCount = columnsFor(width, this.columnCount);
         this.updateDiagramScale();
     }
     updateDiagramScale() {
@@ -1541,6 +1571,8 @@ class EnergyFlowCard extends i$2 {
             return;
         // SVG scales with the card, but text and icons keep readable CSS sizes.
         const scale = Math.max(1, 520 / width);
+        // The HTML circles of the top consumers grow with a large diagram, like its SVG text.
+        this.style.setProperty('--ef-diagram-zoom', Math.max(1, width / 520).toFixed(3));
         if (Math.abs(scale - this.diagramScale) > .001) {
             this.style.setProperty('--ef-diagram-text-scale', String(scale));
             this.diagramScale = scale;
@@ -1630,7 +1662,7 @@ class EnergyFlowCard extends i$2 {
             this.diagram = diagram ?? undefined;
             this.updateLayout();
         }
-        else if (changed.has('config') || changed.has('wide')) {
+        else if (changed.has('config') || changed.has('columnCount')) {
             // The layout changes the diagram's width without resizing the card.
             this.updateDiagramScale();
         }
@@ -1810,12 +1842,12 @@ class EnergyFlowCard extends i$2 {
         return icon || !state ? b `<ha-icon .icon=${icon || 'mdi:power-plug-outline'}></ha-icon>`
             : b `<ha-state-icon .hass=${this.hass} .stateObj=${state}></ha-state-icon>`;
     }
-    /** Drop the empty space of unconfigured nodes, and all spare space in the compact layout. */
-    viewBox(solar, battery, compact) {
+    /** Drop the empty space of unconfigured nodes, and all spare space in the compact layout or next to other columns. */
+    viewBox(solar, battery, tight) {
         const scale = this.diagramScale;
         const home = this.nodeRadius(true) + HOME_RING_EDGE;
-        const solarTop = compact ? SOLAR_Y - this.nodeRadius() - (solarSources(this.config).length > 1 ? OUTLINE_RING_EDGE : 0) - 28 * scale : 0;
-        const batteryBottom = compact ? BATTERY_Y + this.nodeRadius() + (this.config.battery_soc_entity ? OUTLINE_RING_EDGE : 0) + 42 * scale : DIAGRAM_HEIGHT;
+        const solarTop = tight ? SOLAR_Y - this.nodeRadius() - (solarSources(this.config).length > 1 ? OUTLINE_RING_EDGE : 0) - 28 * scale : 0;
+        const batteryBottom = tight ? BATTERY_Y + this.nodeRadius() + (this.config.battery_soc_entity ? OUTLINE_RING_EDGE : 0) + 42 * scale : DIAGRAM_HEIGHT;
         let top = solar ? solarTop : CENTER_Y - home - 12;
         let bottom = battery ? batteryBottom : CENTER_Y + home + 29 * scale;
         // Reserve the space by configured devices, so switching one on never moves the card.
@@ -1896,11 +1928,27 @@ class EnergyFlowCard extends i$2 {
         const plants = c$1.show_solar === false || !m.plants.length ? A : this.solarPlants();
         const separate = c$1.show_separate_meter === false || !m.meter ? A : this.separateMeter(m.meter);
         const meterRuns = (m.meter?.power ?? 0) > 1;
-        const wide = this.wide && (today !== A || plants !== A || separate !== A || c$1.show_consumers !== false);
-        const { top, height } = this.viewBox(solarPresent, batteryPresent, compact);
+        const consumers = c$1.show_consumers === false ? A : b `<section class="consumers">
+        <div class="section-title">${l.text('consumers')} <span>${l.count('device', m.consumers.length)}</span></div>
+        ${c(m.consumers, device => device.entity, device => this.consumer(this.consumerName(device), device.power, m.home, { entity: device.entity, icon: device.icon, offline: device.unavailable, color: device.color }))}
+        ${this.consumer(l.text('other'), m.other, m.home, { icon: 'mdi:dots-horizontal' })}
+      </section>`;
+        // Rough heights are enough to balance the columns, and unlike measured ones they never shift with live values.
+        const energyTiles = allEnergyIds(energyMeters(c$1)).length ? energyToday(c$1, this.energyChanges).configured.length + 1 : 0;
+        const plantHeight = m.plants.some(plant => plant.peak) ? 80 : 61;
+        const sections = [
+            { content: plants, height: 75 + Math.ceil(m.plants.length / 2) * plantHeight },
+            { content: today, height: 125 + Math.ceil(energyTiles / 3) * 63 },
+            { content: separate, height: 140 },
+            { content: consumers, height: 75 + (m.consumers.length + 1) * 60 },
+        ].filter(section => section.content !== A);
+        const ranges = balanceColumns(sections.map(section => section.height), this.columnCount, c$1.show_sources === false ? 400 : 525);
+        const columns = ranges.map(([from, to]) => sections.slice(from, to).map(section => section.content));
+        const wide = columns.length > 1;
+        const { top, height } = this.viewBox(solarPresent, batteryPresent, compact || wide);
         const consumerFlows = Object.entries(this.consumerFlows());
         const homeColor = m.sources.reduce((top, s) => s.power > (top?.power ?? 0) ? s : top, undefined)?.color ?? 'var(--ef-home)';
-        return b `<ha-card class=${`${compact ? 'compact ' : ''}${wide ? 'wide ' : ''}motion-${c$1.animation === true ? 'on' : c$1.animation === false ? 'off' : 'auto'}`}>
+        return b `<ha-card class=${`${compact ? 'compact ' : ''}${wide ? `wide columns-${columns.length} ` : ''}motion-${c$1.animation === true ? 'on' : c$1.animation === false ? 'off' : 'auto'}`}>
       ${c$1.show_header !== false ? b `<header><div><span class="eyebrow">${l.text('power_flow')}</span><h2>${c$1.title || l.text('default_title')}</h2></div>${statusBadge}</header>`
             // Without a header, problems must still be visible.
             : status === 'live' ? A : b `<header class="status-only">${statusBadge}</header>`}
@@ -1923,13 +1971,8 @@ class EnergyFlowCard extends i$2 {
         <div class="mix-bar">${m.sources.map(s => b `<div style=${`width:${m.home ? s.power / m.home * 100 : 0}%;background:${s.color}`} title=${`${l.text(s.key)}: ${formatPower(s.power, l)}`}></div>`)}</div>
         <div class="legend">${m.sources.map(s => b `<span><i style=${`background:${s.color}`}></i>${l.text(s.key)} <b>${formatPower(s.power, l)}</b></span>`)}</div>
         ${m.updating ? b `<p class="hint" role="status">${updatingHint}</p>` : compact ? A : b `<p class="hint">${l.text('sources_hint')}</p>`}
-      </section>`}</div>
-      <div class="side">${plants}${today}${separate}
-      ${c$1.show_consumers === false ? A : b `<section class="consumers">
-        <div class="section-title">${l.text('consumers')} <span>${l.count('device', m.consumers.length)}</span></div>
-        ${c(m.consumers, device => device.entity, device => this.consumer(this.consumerName(device), device.power, m.home, { entity: device.entity, icon: device.icon, offline: device.unavailable, color: device.color }))}
-        ${this.consumer(l.text('other'), m.other, m.home, { icon: 'mdi:dots-horizontal' })}
-      </section>`}</div></div>
+      </section>`}${wide ? columns[0] : A}</div>
+      ${(wide ? columns.slice(1) : columns).map(content => b `<div class="side">${content}</div>`)}</div>
       ${m.mismatch ? b `<p class="warning" role="status">${l.text('warning_mismatch')}</p>` : A}
       ${m.home === null && !m.updating ? b `<p class="warning" role="status">${l.text('warning_unavailable')}</p>` : A}
     </ha-card>`;
@@ -1943,7 +1986,7 @@ class EnergyFlowCard extends i$2 {
         const withoutStatistics = plants.flatMap(({ energy }) => energy && energy in this.energyChanges && this.energyChanges[energy] === undefined ? [energy] : []);
         return b `<section class="plants">
       <div class="section-title">${l.text('solar_plants')} <span>${plants.some(plant => plant.energy) ? l.text('solar_plants_energy') : ''}</span></div>
-      <div class="tiles">${plants.map((plant, index) => {
+      <div class="tiles" style=${`--tile-width:${tileWidth(plants.length)}`}>${plants.map((plant, index) => {
             const name = this.consumerName(plant);
             const load = plant.peak && plant.power !== null ? plant.power / (plant.peak * 1000) : null;
             const color = plantColor(index, plant.color);
@@ -1987,7 +2030,7 @@ class EnergyFlowCard extends i$2 {
         const withoutStatistics = ids.filter(id => id in this.energyChanges && this.energyChanges[id] === undefined);
         return b `<section class="today" aria-label=${l.text('today_label')}>
       <div class="section-title">${l.text('today')} <span>${l.text('today_hint')}</span></div>
-      <div class="tiles">
+      <div class="tiles" style=${`--tile-width:${tileWidth(day.configured.length + (day.missing.length ? 0 : 1))}`}>
         ${day.missing.length ? A : tile(l.text('today_home'), day.home, 'home')}
         ${day.configured.map(key => tile(l.text(`today_${key}`), day.values[key], colors[key], energyIds(meters, key)[0]))}
       </div>
@@ -2015,9 +2058,9 @@ class EnergyFlowCard extends i$2 {
     .live { font-size:12px;color:var(--secondary-text-color);display:flex;gap:7px;align-items:center; }.live i { width:6px;height:6px;background:var(--ef-battery);border-radius:50%; }
     .live.not-live i { background:var(--warning-color,#e7ac55); }
     .diagram-box { position:relative;margin:8px auto 20px;max-width:540px; }.diagram { width:100%;display:block;overflow:visible; }
-    .top-consumer { box-sizing:border-box;position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;border:1.5px solid var(--consumer-color);border-radius:50%;background:var(--ha-card-background,var(--card-background-color,#191c24));color:inherit;font:inherit;--mdc-icon-size:20px;animation:appear .4s; }
-    .top-consumer strong { font-size:12.5px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap; }.top-consumer:focus-visible { outline:3px solid var(--primary-color,#68b7ff);outline-offset:2px; }
-    .top-name { position:absolute;left:50%;transform:translateX(-50%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:13px;line-height:1.25;color:var(--secondary-text-color,#aaa); }.above .top-name { bottom:calc(100% + 6px); }.below .top-name { top:calc(100% + 5px); }
+    .top-consumer { box-sizing:border-box;position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;border:1.5px solid var(--consumer-color);border-radius:50%;background:var(--ha-card-background,var(--card-background-color,#191c24));color:inherit;font:inherit;--mdc-icon-size:calc(20px * var(--ef-diagram-zoom,1));animation:appear .4s; }
+    .top-consumer strong { font-size:calc(12.5px * var(--ef-diagram-zoom,1));line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap; }.top-consumer:focus-visible { outline:3px solid var(--primary-color,#68b7ff);outline-offset:2px; }
+    .top-name { position:absolute;left:50%;transform:translateX(-50%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:calc(13px * var(--ef-diagram-zoom,1));line-height:1.25;color:var(--secondary-text-color,#aaa); }.above .top-name { bottom:calc(100% + 6px); }.below .top-name { top:calc(100% + 5px); }
     @keyframes appear { from { opacity:0; } }
     .label.aside { text-anchor:end; }
     .node { fill:var(--ha-card-background,var(--card-background-color,#191c24));stroke-width:2; }
@@ -2060,12 +2103,12 @@ class EnergyFlowCard extends i$2 {
     .row strong { white-space:nowrap;font-size:16px;font-weight:650;font-variant-numeric:tabular-nums; }.row small { min-width:40px;white-space:nowrap;text-align:right;color:var(--secondary-text-color);font-size:12px;font-variant-numeric:tabular-nums; }
     .offline-badge { border:1px solid var(--divider-color,#555);border-radius:5px;padding:2px 5px;font-size:12px;line-height:1.2;color:var(--secondary-text-color);font-weight:400; }
     .track { flex:1;height:4px;border-radius:4px;background:var(--divider-color,#333);margin-top:6px;overflow:hidden; }.track span { display:block;width:100%;height:100%;background:var(--consumer-color,var(--ef-consumers));border-radius:4px;transform-origin:left center;transition:transform .4s cubic-bezier(.22,.61,.36,1); }
-    .plants { border-top:1px solid var(--divider-color,#333);padding-top:20px; }.plants .tiles { grid-template-columns:repeat(auto-fill,minmax(138px,1fr)); }
+    .plants { border-top:1px solid var(--divider-color,#333);padding-top:20px; }.plants .tiles { grid-template-columns:repeat(auto-fit,minmax(max(128px,var(--tile-width)),1fr)); }
     .plants .row { gap:0 6px;align-items:baseline;flex-wrap:wrap; }.plants .row small { min-width:0; }.plants .load { align-items:center; }.plants .track { margin:0; }.plants .tile-label i { width:8px;height:8px; }
     .plant-name { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }.idle-tile strong,.idle-tile .tile-label { opacity:.6; }.plants .no-data strong { font-size:13px;color:var(--warning-color,#e7ac55); }
     .separate-meter { border-top:1px solid var(--divider-color,#333);padding-top:20px; }.separate-meter .row small { min-width:0; }.idle-consumer { border-color:color-mix(in srgb,var(--consumer-color) 40%,transparent); }.idle-consumer > * { opacity:.5; }
     .today { border-top:1px solid var(--divider-color,#333);padding-top:20px; }
-    .tiles { display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px; }
+    .tiles { display:grid;grid-template-columns:repeat(auto-fit,minmax(max(100px,var(--tile-width)),1fr));gap:8px; }
     .tile { box-sizing:border-box;min-width:0;display:flex;flex-direction:column;gap:4px;padding:10px;border:0;border-radius:10px;background:var(--secondary-background-color,rgba(127,127,127,.08));color:inherit;font:inherit;text-align:left; }
     .tile-label { display:flex;align-items:center;gap:6px;font-size:12px;color:var(--secondary-text-color); }.tile-label i { flex:none;width:6px;height:6px;border-radius:50%; }
     .tile strong { font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap; }button.tile:focus-visible { outline:2px solid var(--primary-color,#68b7ff);outline-offset:2px; }
@@ -2079,7 +2122,9 @@ class EnergyFlowCard extends i$2 {
     .compact section { padding:0 16px 12px; }.compact .section-title { font-size:13px;margin-bottom:8px; }.compact .legend { margin-top:8px;gap:4px 12px; }
     .compact .consumers,.compact .today,.compact .plants,.compact .separate-meter { padding-top:12px; }.compact .tile { padding:7px 9px;gap:2px; }.compact .tile strong { font-size:14px; }.compact .meters { margin-top:10px; }.compact .consumer { min-height:38px;margin:0;padding:5px 0;gap:10px; }.compact .consumer-icon { flex-basis:26px;height:26px;--mdc-icon-size:18px; }
     .compact .row strong { font-size:14px; }.compact .track { height:3px;margin-top:3px; }.compact .warning { padding:0 16px 12px; }
-    .wide .columns { display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);margin-bottom:12px; }.wide .main { align-self:center; }.wide .side { border-left:1px solid var(--divider-color,#333); }
+    .wide .columns { display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);margin-bottom:12px; }.columns-3 .columns { grid-template-columns:minmax(0,1.2fr) repeat(2,minmax(0,1fr)); }.wide .side { border-left:1px solid var(--divider-color,#333); }
+    .wide .main { display:flex;flex-direction:column; }.wide .diagram-box { width:calc(100% - 24px);max-width:680px;margin:auto; }.wide .mix { margin-top:16px; }
+    .columns-3:not(.compact) .side section { padding-left:18px; }.columns-3:not(.compact) .side:not(:last-child) section { padding-right:18px; }
     .wide .side section:first-child { border-top:0;padding-top:12px; }.wide .main section { padding-bottom:12px; }
     @media (max-width:360px) { header { padding:18px 16px 0; } section,.warning { padding-left:16px;padding-right:16px; }.legend { gap:8px; } }
   `; }

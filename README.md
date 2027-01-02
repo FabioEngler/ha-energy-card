@@ -14,7 +14,7 @@ An animated, responsive Home Assistant Lovelace card for **live power**. See sol
 - A device with its own electricity meter, such as a heat pump on a separate tariff: supplied directly by the grid and never counted as home consumption.
 - Idle sources step back, and solar shows a moon after sunset.
 - The two largest running consumers right in the diagram, connected to the home.
-- Two columns on wide cards: diagram on the left, solar plants, energy today, a separate meter, and consumers on the right.
+- One, two, or three columns depending on the card's width, with the sections spread evenly so that little space stays empty.
 - Larger home total with a segmented ring showing the estimated solar/grid/battery mix.
 - iPhone/Safari-compatible native SVG diagram icons and readable text sizes that stay consistent on narrow cards and after rotation.
 - Energy today in kWh with self-sufficiency and self-consumption, read from Home Assistant's own statistics.
@@ -99,7 +99,7 @@ show_top_consumers: true
 
 Texts and numbers follow your Home Assistant user profile. German and English are included; other languages use English texts with their own number format.
 
-From a card width of about 700 px, solar plants, energy today, the separate meter, and consumers move next to the diagram in both layouts. No setting is needed; in a sections dashboard, widen the card or its section. A card without any of those sections keeps a single column.
+The card uses two columns from a width of about 700 px and three from about 1000 px, in both layouts. In a sections dashboard, a card across 36 grid columns (a section three columns wide) gets three. No setting is needed: solar plants, energy today, the separate meter, and consumers are spread over the columns in this order so that all end up similarly tall. With two columns, the first of them can move below the diagram. The diagram grows with its column. A card with fewer sections uses fewer columns.
 
 ## Automatic sensor detection
 
