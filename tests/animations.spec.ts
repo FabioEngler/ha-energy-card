@@ -373,7 +373,7 @@ test('fills up to three columns evenly and returns to one',async({page})=>{
       sections:columns.map(c=>Array.from(c.querySelectorAll('section')).map(s=>s.className)),
       free:Math.max(...columns.map(c=>box(c).bottom-box(c.lastElementChild!).bottom)),
       lonely:Array.from(el.shadowRoot!.querySelectorAll('.tiles')).some(t=>{const rows=Array.from(t.children).map(c=>Math.round(box(c).top)),last=rows.filter(y=>y===rows.at(-1)).length;return last!==rows.filter(y=>y===rows[0]).length;}),
-      overflow:document.documentElement.scrollWidth>innerWidth || Array.from(el.shadowRoot!.querySelectorAll('.tile,.meter,.section-title')).some(e=>e.scrollWidth>e.clientWidth+1),
+      overflow:document.documentElement.scrollWidth>innerWidth || Array.from(el.shadowRoot!.querySelectorAll('.tile,.meter .row,.section-title')).some(e=>e.scrollWidth>e.clientWidth+1),
     };
   });
   const three=[['mix'],['plants','today','separate-meter'],['consumers']],two=[['mix','plants'],['today','separate-meter','consumers']];

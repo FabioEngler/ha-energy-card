@@ -2112,7 +2112,7 @@ class EnergyFlowCard extends i$2 {
     .tile { box-sizing:border-box;min-width:0;display:flex;flex-direction:column;gap:4px;padding:10px;border:0;border-radius:10px;background:var(--secondary-background-color,rgba(127,127,127,.08));color:inherit;font:inherit;text-align:left; }
     .tile-label { display:flex;align-items:center;gap:6px;font-size:12px;color:var(--secondary-text-color); }.tile-label i { flex:none;width:6px;height:6px;border-radius:50%; }
     .tile strong { font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap; }button.tile:focus-visible { outline:2px solid var(--primary-color,#68b7ff);outline-offset:2px; }
-    .meters { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px 20px;margin-top:14px; }.meter .row { font-size:13px; }.meter .row strong { font-size:14px; }.meter .track { display:block; }
+    .meters { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px 20px;margin-top:14px; }.meter .row { font-size:13px;gap:6px; }.meter .row strong { font-size:14px; }.meter .track { display:block; }
     .warning { margin:0;padding:0 24px 20px;font-size:12px;color:var(--warning-color,#e7ac55);line-height:1.5; }.empty { padding:24px;line-height:1.6; }
     .motion-off :is(.track span,.mix-bar div,.wire,.node,.node-icon,text) { transition:none; }.motion-off .top-consumer { animation:none; }
     @media (prefers-reduced-motion:reduce) { .motion-auto :is(.track span,.mix-bar div,.wire,.node,.node-icon,text) { transition:none; }.motion-auto .top-consumer { animation:none; } }
